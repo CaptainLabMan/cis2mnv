@@ -22,3 +22,4 @@ dependencies:
       - pysam
       - pyarrow
       - biopython
+      - duckdb
