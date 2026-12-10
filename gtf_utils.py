@@ -1,6 +1,7 @@
-import subprocess
+from utils import run_command
 import gzip
-from contextlib import nullcontext
+from pathlib import Path
+import shutil
 import pysam
 import pandas as pd
 import pyranges1 as pr
@@ -36,6 +37,7 @@ def keep_only_main_gtf_transcripts(gtf_input: str | pr.PyRanges) -> pr.PyRanges:
     # --------------------------------------------------------------------------------------------------------------
     tag_priority = {
         'MANE_Select': 0,
+        'MANE Select': 0,
         'Ensembl_canonical': 1,
         'RefSeq Select': 1,
         'gencode_primary': 2,
@@ -53,7 +55,9 @@ def keep_only_main_gtf_transcripts(gtf_input: str | pr.PyRanges) -> pr.PyRanges:
     # --------------------------------------------------------------------------------------------------------------
     # Сортируем
     # --------------------------------------------------------------------------------------------------------------
-    gtf_pr_transcripts_exploded = gtf_pr_transcripts_exploded.sort_values(['gene_id', 'tag_priority', 'transcript_support_level', 'transcript_biotype_priority'], na_position='last')
+    sorting_columns = ['gene_id', 'tag_priority', 'transcript_support_level', 'transcript_biotype_priority']
+    sorting_columns = [column for column in sorting_columns if column in gtf_pr_transcripts_exploded.columns] # На случай если в каком-то GTF есть не все столбцы (например в RefSeq нет столбца (тэга) transcript_support_level)
+    gtf_pr_transcripts_exploded = gtf_pr_transcripts_exploded.sort_values(sorting_columns, na_position='last')
 
     # --------------------------------------------------------------------------------------------------------------
     # Оставляем только первый транскрипт для каждого гена (gene_id)
@@ -81,17 +85,24 @@ def sort_gtf(gtf_input_filepath, output_gtf_filepath):
         | grep -v '^#' \
         | LC_ALL=C sort -t $'\t' -k1,1 -k4,4n -k5,5n \
         | bgzip -c > "{output_gtf_filepath}"'''
-    subprocess.run(command, shell=True, check=True)
+    run_command(command, pipefail=True)
 
 
-def gz_to_bgz(input_filepath, output_filepath):
-    command = f'gunzip -c "{input_filepath}" | bgzip > "{output_filepath}"'
-    subprocess.run(command, shell=True, check=True)
+def gz_to_bgz(input_filepath, output_filepath, rm_original=False):
+    if Path(input_filepath).resolve() == Path(output_filepath).resolve():
+        raise ValueError('Input and output paths must differ')
+
+    with gzip.open(input_filepath, 'rb') as input_file:
+        with pysam.BGZFile(str(output_filepath), 'w') as output_file:
+            shutil.copyfileobj(input_file, output_file)
+
+    if rm_original:
+        Path(input_filepath).unlink()
 
 
 def index_gtf(gtf_input_filepath):
     command = f'tabix -p gff {gtf_input_filepath}'
-    subprocess.run(command, shell=True, check=True)
+    run_command(command)
 
 
 def calculate_cds_pos(gtf_table: pr.PyRanges) -> pr.PyRanges:
@@ -115,61 +126,3 @@ def calculate_cds_pos(gtf_table: pr.PyRanges) -> pr.PyRanges:
     )
 
     return pr.PyRanges(result)
-
-
-def filter_gtf_by_features(input_gtf_filepath: str,
-                           features: list | set,
-                           add_chr: bool = False,
-                           remove_chr: bool = False,
-                           output_gtf_filepath: str | None = None) -> str | pd.DataFrame:
-    
-    if add_chr and remove_chr:
-        raise ValueError("add_chr and remove_chr cannot both be True")
-
-    def chr_transition(splitted_row):
-        if add_chr:
-            if not splitted_row[0].startswith('chr'):
-                splitted_row[0] = 'chr' + splitted_row[0]
-            if splitted_row[0] == 'chrMT':
-                splitted_row[0] = 'chrM'
-        elif remove_chr:
-            splitted_row[0] = splitted_row[0].removeprefix('chr')
-            if splitted_row[0] == 'M':
-                splitted_row[0] = 'MT'
-        return splitted_row
-
-    features = set(features)
-
-    with gzip.open(input_gtf_filepath, 'rt', encoding="utf-8") as input_gtf, (pysam.BGZFile(output_gtf_filepath, 'w') if output_gtf_filepath else nullcontext()) as output_gtf:
-        selected_rows = []
-        for row in input_gtf:
-            if row.startswith('#'):
-                if output_gtf_filepath:
-                    output_gtf.write(row.encode('utf-8'))
-            else:
-                splitted_row = row.rstrip('\r\n').split('\t')
-                feature = splitted_row[2]
-                if feature in features:
-                    if add_chr or remove_chr:
-                        splitted_row = chr_transition(splitted_row)
-                    if output_gtf_filepath:
-                        output_gtf.write(('\t'.join(splitted_row) + '\n').encode("utf-8"))
-                    else:
-                        selected_rows.append(splitted_row)
-
-    if output_gtf_filepath:
-        return output_gtf_filepath
-    return pd.DataFrame(
-        selected_rows,
-        columns=[
-            'Chromosome',
-            'Source',
-            'Feature',
-            'Start',
-            'End',
-            'Score',
-            'Strand',
-            'Frame',
-            'Attributes',
-        ],
-    ).astype({'Start': 'int64', 'End': 'int64'})

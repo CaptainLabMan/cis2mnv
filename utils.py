@@ -1,7 +1,11 @@
+import sys
 import subprocess
+import gzip
+import shutil
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from urllib.request import urlopen
 from urllib.request import urlretrieve
 import pandas as pd
 import pyranges1 as pr
@@ -27,6 +31,41 @@ def fetch_file(link: str, output_dir: str, filename: str = None) -> Path:
         temp_path.replace(output_path)
 
     return output_path
+
+
+def fetch_gz_file_as_bgz(link: str, output_dir: str, filename: str = None) -> Path:
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    filename = filename or PurePosixPath(urlsplit(link).path).name
+    if not filename:
+        raise ValueError('Filename is not specified')
+
+    output_path = output_dir / filename
+
+    if output_path.is_file():
+        return output_path
+
+    with TemporaryDirectory(dir=output_dir) as temp_dir:
+        temp_path = Path(temp_dir) / 'download'
+
+        with urlopen(link) as response:
+            with gzip.GzipFile(fileobj=response, mode='rb') as input_file:
+                with pysam.BGZFile(str(temp_path), 'w') as output_file:
+                    shutil.copyfileobj(input_file, output_file)
+
+        temp_path.replace(output_path)
+
+    return output_path
+
+
+def run_command(command: str | list[str], pipefail=False, show_command: bool = True):
+    if show_command:
+        print(command, flush=True)
+    if pipefail:
+        subprocess.run(['bash', '-o', 'pipefail', '-c', command], check=True)
+    else:
+        subprocess.run(command, shell=isinstance(command, str), check=True)
 
 
 def index_bam(bam_filepath):
@@ -108,6 +147,8 @@ def create_mnv_candidate_regions(
                 dtype={"Chromosome": str, "Start": int, "End": int},
             )
 
+            intervals = intervals[intervals['Chromosome'].isin(vcf.header.contigs)]
+
             variant_records = (
                 variant
                 for chrom, start, end in intervals.itertuples(
@@ -182,7 +223,7 @@ def create_mnv_candidate_regions(
 
     if merge_overlapped_regions:
         regions_pr = (regions_pr
-                      .merge_overlaps()
-                      .sort_ranges())
+            .merge_overlaps()
+            .sort_ranges())
 
     return regions_pr

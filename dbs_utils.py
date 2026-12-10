@@ -19,15 +19,75 @@ def extract_protein_position(value):
     return int(match.group())
 
 
-def prepare_clinvar(input_filpath, output_filepath, assembly='GRCh38', transcripts_set='refseq', mapping_table_filepath=None):
+def create_transcripts_mapping(ensembl_refseq_filepath: str, ensembl_uniprot_filepath: str, mapping: list, output_format: str):
+    '''mapping: 'ensembl' / 'refseq' / 'uniprot'. Example: ['ensembl', 'refseq']
+    output_format: 'df' / 'dict'
+    '''
+
+    # ==============================================================================================================
+    # Open files as DF
+    # ==============================================================================================================
+    ensembl_refseq_df = pd.read_csv(ensembl_refseq_filepath, sep='\t')
+    ensembl_uniprot_df = pd.read_csv(ensembl_uniprot_filepath, sep='\t')
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Convert source_identity and xref_identity columns values into numeric values
+    # --------------------------------------------------------------------------------------------------------------
+    for df in (ensembl_refseq_df, ensembl_uniprot_df):
+        for column in ('source_identity', 'xref_identity'):
+            df[column] = pd.to_numeric(
+                df[column], errors='coerce',
+            )
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Filter DFs
+    # --------------------------------------------------------------------------------------------------------------
+    ensembl_refseq_df = (ensembl_refseq_df
+                            .query('db_name == "RefSeq_mRNA" and info_type == "DIRECT" and source_identity == 100 and xref_identity == 100')
+                            [['transcript_stable_id', 'xref']]
+                            .rename(columns={'transcript_stable_id': 'ensembl', 'xref': 'refseq'}))
+    #ensembl_refseq_df.to_parquet(mappings_dir / 'ensembl_refseq_mapping.parquet', index=False, compression='zstd')
+
+    ensembl_uniprot_df = (ensembl_uniprot_df
+                            .query('info_type == "DIRECT" and source_identity == 100 and xref_identity == 100')
+                            [['transcript_stable_id', 'xref']]
+                            .rename(columns={'transcript_stable_id': 'ensembl', 'xref': 'uniprot'}))
+    #ensembl_uniprot_df.to_parquet(mappings_dir / 'ensembl_uniprot_mapping.parquet', index=False, compression='zstd')
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Merge DFs
+    # --------------------------------------------------------------------------------------------------------------
+    mapping_df = (ensembl_refseq_df
+                .merge(ensembl_uniprot_df, on='ensembl', how='outer'))
+    #mapping_df.to_parquet(mappings_dir / 'ensembl_refseq_uniprot_mapping.parquet', index=False, compression='zstd')
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Select target mappings columns and drop NA and duplicates
+    # --------------------------------------------------------------------------------------------------------------
+    target_mapping_df = (
+        mapping_df[mapping]
+        .dropna(subset=mapping)
+        .drop_duplicates()
+        .reset_index(drop=True)
+    )
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Prepare output
+    # --------------------------------------------------------------------------------------------------------------
+    if output_format == 'df':
+        return target_mapping_df
+    elif output_format == 'dict':
+        return (target_mapping_df
+                .groupby(mapping[0])[mapping[1]]
+                .agg(list)
+                .to_dict())
+    else:
+        raise ValueError('Wrong output format. Available formats: df / dict')
+
+
+def prepare_clinvar(input_filpath, output_filepath, assembly='GRCh38', mapping_df=None):
     '''available assemblies: GRCh37 / GRCh38
     available transcripts: refseq / ensembl'''
-
-    if transcripts_set not in {'refseq', 'ensembl'}:
-        raise ValueError('transcripts_set must be refseq or ensembl')
-
-    if transcripts_set == 'ensembl' and not mapping_table_filepath:
-        raise ValueError('Ensembl transcripts require mapping table')
 
     clinvar_df = pd.read_csv(input_filpath, sep='\t', usecols=['Name', 'ClinicalSignificance', 'Assembly'], dtype={'ClinicalSignificance': 'category', 'Assembly': 'category'})
 
@@ -35,8 +95,8 @@ def prepare_clinvar(input_filpath, output_filepath, assembly='GRCh38', transcrip
     # Select assembly and clear data
     # ==============================================================================================================
     clinvar_df_filtered = (clinvar_df[clinvar_df['Assembly'] == assembly]
-                       .replace('-', pd.NA)
-                       .dropna(subset=['Name', 'ClinicalSignificance'], how='any'))
+                            .replace('-', pd.NA)
+                            .dropna(subset=['Name', 'ClinicalSignificance'], how='any'))
 
     # ==============================================================================================================
     # Parse HGVS Name
@@ -91,19 +151,26 @@ def prepare_clinvar(input_filpath, output_filepath, assembly='GRCh38', transcrip
     # ==============================================================================================================
     # Merge and replace RefSeq transcript by Ensembl transcripts
     # ==============================================================================================================
-    if transcripts_set == 'ensembl':
-        ensembl_refseq_df = pd.read_parquet(mapping_table_filepath)
+    if mapping_df:
+        transcript_column, new_transcript_column = mapping_df.columns
         clinvar_df_short = (clinvar_df_short
-                            .merge(ensembl_refseq_df, how='left', left_on='transcript', right_on='refseq_id')
-                            .dropna(subset='ensembl_id')
-                            .drop(columns=['transcript', 'refseq_id'])
-                            .rename(columns={'ensembl_id': 'transcript'}))
+                            .merge(mapping_df, how='left', left_on='transcript', right_on=transcript_column)
+                            .dropna(subset=new_transcript_column)
+                            .drop(columns=['transcript', transcript_column])
+                            .rename(columns={new_transcript_column: 'transcript'}))
+
+
+    # ==============================================================================================================
+    # Rename columns
+    # ==============================================================================================================
+    clinvar_df_short = clinvar_df_short.rename(columns={'protein_position': 'aa_position', 'HGVSp': 'hgvsp', 'ClinicalSignificance': 'clinvar_clinical_significance'})
+        
 
     # ==============================================================================================================
     # Group ClinicalSignificance by transcript and HGVSp
     # ==============================================================================================================
-    clinvar_df_short = (clinvar_df_short.groupby(['transcript', 'protein_position', 'HGVSp'], as_index=False)['ClinicalSignificance']
-                                .agg(lambda values: '; '.join(dict.fromkeys(
+    clinvar_df_short = (clinvar_df_short.groupby(['transcript', 'aa_position', 'hgvsp'], as_index=False)['clinvar_clinical_significance']
+                                .agg(lambda values: '+'.join(dict.fromkeys(
                                 item.strip()
                                 for value in values
                                 for item in value.split(';')
@@ -113,8 +180,8 @@ def prepare_clinvar(input_filpath, output_filepath, assembly='GRCh38', transcrip
     # ==============================================================================================================
     # Sort columns order, values and save DF to TSV
     # ==============================================================================================================
-    clinvar_df_short = (clinvar_df_short[['transcript', 'protein_position', 'HGVSp', 'ClinicalSignificance']]
-                        .sort_values(by=['transcript', 'protein_position', 'HGVSp']))
+    clinvar_df_short = (clinvar_df_short[['transcript', 'aa_position', 'hgvsp', 'clinvar_clinical_significance']]
+                        .sort_values(by=['transcript', 'aa_position', 'hgvsp']))
 
     clinvar_df_short.to_csv(output_filepath, sep='\t', compression='gzip', index=False)
 
@@ -126,28 +193,33 @@ def to_hgvsp(value):
     return f'p.{seq3(value[0])}{value[1:-1]}{seq3(value[-1])}'
 
 
-def prepare_alphamissense(input_filepath, output_filepath, mapping_dict, stats=True):
+def prepare_alphamissense(input_filepath, output_filepath, mapping_dict, drop_version=False, write_mode='w', stats=True):
     input_variants_count = 0
     output_variants_count = 0
     unmapped_variants_count = 0
     unmapped_ids = set()
 
-    transitions = {'pathogenic': 'P', 'ambiguous': 'A', 'benign': 'B'}
+    transitions = {'pathogenic': 'P', 'ambiguous': 'A', 'benign': 'B', 'likely_benign': 'LB', 'likely_pathogenic': 'LP'}
 
-    with gzip.open(input_filepath, 'rt') as input_file, gzip.open(output_filepath, 'wt') as output_file:
+    with gzip.open(input_filepath, 'rt') as input_file, gzip.open(output_filepath, f'{write_mode}t') as output_file:
         for row in input_file:
             row = row.rstrip('\r\n')
             if row and not row.startswith('#'):
                 splitted_row = row.split('\t')
-                if row.startswith('uniprot_id'):
-                    splitted_row.insert(1, 'protein_position')
-                    splitted_row[0], splitted_row[2] = 'transcript', 'HGVSp'
-                    output_file.write('\t'.join(splitted_row) + '\n')
+                if row.startswith(('uniprot_id', 'transcript_id')):
+                    if write_mode == 'w':
+                        splitted_row.insert(1, 'aa_position')
+                        splitted_row[0], splitted_row[2] = 'transcript', 'hgvsp'
+                        output_file.write('\t'.join(splitted_row) + '\n')
+                        continue
                 else:
-                    uniprot_id, protein_variant, am_pathogenicity, am_class = splitted_row
-                    protein_position = extract_protein_position(protein_variant)
+                    transcript_id, protein_variant, am_pathogenicity, am_class = splitted_row
+                    protein_position = int(protein_variant[1:-1])
 
-                    external_transcripts = mapping_dict.get(uniprot_id, ())
+                    if drop_version:
+                        transcript_id = transcript_id.split('.')[0]
+
+                    external_transcripts = mapping_dict.get(transcript_id, ())
                     for transcript in external_transcripts:
                         prepared_values = [transcript, protein_position, to_hgvsp(protein_variant), round(float(am_pathogenicity), 2), transitions[am_class]]
                         output_file.write('\t'.join(str(value) for value in prepared_values) + '\n')
@@ -161,21 +233,45 @@ def prepare_alphamissense(input_filepath, output_filepath, mapping_dict, stats=T
                             output_variants_count += len(external_transcripts)
                         else:
                             unmapped_variants_count += 1
-                            unmapped_ids.add(uniprot_id)
+                            unmapped_ids.add(transcript_id)
 
     if stats:
         stats_output_filepath = output_filepath.removesuffix('.gz').removesuffix('.tsv') + '.stats.txt'
-        with open(stats_output_filepath, 'w') as stats_file:
+        with open(stats_output_filepath, write_mode) as stats_file:
             stats_file.write(f'Input variants count: {input_variants_count}' + '\n')
             stats_file.write(f'Output variants count: {output_variants_count}' + '\n')
             stats_file.write(f'Unmapped variants count: {unmapped_variants_count}' + '\n')
             stats_file.write(f'Unmapped IDs count: {len(unmapped_ids)}' + '\n')
-            stats_file.write(f'Unmapped IDs: ' + ', '.join(sorted(unmapped_ids)) + '\n')
+            stats_file.write(f'Unmapped IDs: ' + ', '.join(sorted(unmapped_ids)) + '\n\n')
 
     return output_filepath
 
 
 def merge_dbs(sources: list, output_filepath: str, memory_limit: int = 4, threads: int = 2, temp_directory: str | None = None):
+    """
+    Объединяет базы аннотаций из TSV-файлов по transcript, aa_position и hgvsp.
+
+    В каждом источнике оставляет одну строку на ключ. Если строки с одинаковым
+    ключом содержат разные значения, выбирает одну целую строку без установленного
+    приоритета.
+
+    Выполняет FULL OUTER JOIN, сортирует результат по ключевым столбцам
+    и записывает его порциями в TSV, сжатый BGZF. Пропуски записываются
+    как пустые поля. Исходные файлы не изменяются.
+
+    Args:
+        sources: Пути к исходным TSV-файлам, в том числе сжатым gzip.
+            Первые три столбца: transcript, aa_position, hgvsp.
+        output_filepath: Путь к выходному TSV-файлу в формате BGZF.
+        memory_limit: Лимит памяти DuckDB в GB; не ограничивает всю память процесса.
+        threads: Количество потоков DuckDB.
+        temp_directory: Каталог для временных файлов DuckDB.
+            По умолчанию — ~/duckdb_tmp.
+
+    Returns:
+        Путь к выходному файлу. Индекс tabix не создаётся.
+    """
+
     if not temp_directory:
         temp_directory = str(Path.home() / 'duckdb_tmp')
 
@@ -192,9 +288,14 @@ def merge_dbs(sources: list, output_filepath: str, memory_limit: int = 4, thread
             .read_csv(source,
                 delimiter='\t',
                 header=True,
-                dtype={'protein_position': 'BIGINT'})
-            .distinct()
-            .create_view(f'source_{index}', replace=True))
+                dtype={'aa_position': 'BIGINT'})
+            .create_view(f'raw_source_{index}', replace=True))
+
+            con.execute(f'''
+                CREATE OR REPLACE VIEW source_{index} AS
+                SELECT DISTINCT ON (transcript, aa_position, hgvsp) *
+                FROM raw_source_{index}
+            ''')
 
         # Собираем список столбцов каждого источника
         sources_columns = {
@@ -231,5 +332,16 @@ def merge_dbs(sources: list, output_filepath: str, memory_limit: int = 4, thread
                 output_file.write(text.encode('utf-8'))
 
     return output_filepath
-    
+
+
+def index_annotations_dbs(input_filepath):
+    pysam.tabix_index(
+        input_filepath,
+        seq_col=0,
+        start_col=1,
+        end_col=1,
+        zerobased=False,
+        line_skip=1,
+        force=True,
+    )
     

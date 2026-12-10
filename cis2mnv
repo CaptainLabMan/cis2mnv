@@ -1,111 +1,383 @@
 #!/usr/bin/env python3
 
-from utils import create_mnv_candidate_regions, index_bam
-import subprocess
 import argparse
-from pathlib import Path
 
-parser = argparse.ArgumentParser()
+parser = argparse.ArgumentParser(prog='cis2mnv')
+commands = parser.add_subparsers(dest='command', required=True)
 
-parser.add_argument('--input_vcf', '-i', dest='input_vcf', required=True, help='Path to input VCF')
-parser.add_argument('--fasta', '-f', dest='fasta', required=True, help='Path to input FASTA')
-parser.add_argument('--bam', '-b', dest='bam', required=True, help='Path to input BAM')
-parser.add_argument('--genozip_ref', '-gr', dest='genozip_ref', help='Path to input genozip reference')
-parser.add_argument('--bed', help='Path to BED')
-parser.add_argument('--mnv_size', '-s', dest='mnv_size', type=int, default=3, help='Max region size of MNV in inner BED')
-parser.add_argument('--merge_overlapped_regions', '-m', dest='merge_overlapped_regions', choices=[0, 1], type=int, default=0, help='Merge overlapped regions in mnv_candidates.bed')
-parser.add_argument('--only_pass_variants', '-p', dest='only_pass_variants', choices=[0, 1], type=int, default=1, help='Use only PASS VCF variants for building mnv_candidates.bed')
-parser.add_argument('--cds_table', dest='cds_table', type=str, help='Path to CDS table')
-parser.add_argument('--output_vcf', '-o', dest='output_vcf', required=True, help='Path to output VCF')
-parser.add_argument('--compress', '-c', dest='compression', default=1, choices=[0, 1], type=int, help='Compress output VCF with BGZIP: 0 or 1 (default: 1)')
-parser.add_argument('--remove_intermediate_files', '-rm', dest='rm_intermediate_files', default=1, choices=[0, 1], type=int, help='Remove intermediate files: 0 or 1 (default: 1)')
+# install_bundle command
+download_bundle_parser = commands.add_parser('download_bundle', help='Download required files (references, batabases)')
+download_bundle_parser.add_argument('--source', '-s', dest='source', choices=['ensembl', 'refseq'], required=True, help='References sources: ensembl / refseq')
+download_bundle_parser.add_argument('--ensembl_version', '-v', dest='ensembl_version', default='116', help='Set Ensembl version if ensembl references sourse selected')
 
+# prepare_refs command
+prepare_refs_parser = commands.add_parser('prepare_refs', help='Prepare references')
+prepare_refs_parser.add_argument('--input_gtf', '-i', dest='input_gtf', required=True, help='Path to input GTF')
+prepare_refs_parser.add_argument('--chr_mapping', '-m', dest='chr_mapping', nargs=2, metavar=('source', 'target'), choices=['ucsc', 'ensembl', 'genbank', 'refseq'], help='Mapping chromosome names from to: "ucsc" (chr1) / "ensembl" (1) / "genbank" (CM000663.2) / "refseq" (NC_000001.11). Example: --chr_mapping ferseq ensembl')
+prepare_refs_parser.add_argument('--chr_mappings_filepath', dest='chr_mappings_filepath', default='data/refs/mappings/chr_mappings.txt' help='Mappings filepath')
+prepare_refs_parser.add_argument('--keep_only_main_gtf_transcripts', action='store_true', dest='keep_only_main_gtf_transcripts', help="Ot creates GTF with only main transcript (MANE_Select, Ensembl Canonical etc.) per gene")
+prepare_refs_parser.add_argument('--remove_intermediate_files', '-rm', action='store_true', dest='rm_intermediate_files', help='Remove intermediate files')
+
+# prepare_dbs command
+prepare_dbs_parser = commands.add_parser('prepare_dbs', help='Prepare AAs annotation databases')
+
+# merge_dbs command
+merge_dbs_parser = commands.add_parser('merge_dbs', help='Merge DBs for AAs annotation')
+merge_dbs_parser.add_argument('--input_filepath', '-i', nargs='+', dest='input_filepath', required=True, help='Paths to input tsv files')
+merge_dbs_parser.add_argument('--output_filepath', '-o', dest='output_filepath', required=True, help='Path to save output AAs annotation DB')
+merge_dbs_parser.add_argument('--memory_limit', '-m', dest='memory_limit', default='8', type=int, help='DuckDB memory limit (GB)')
+merge_dbs_parser.add_argument('--threads', '-t', dest='threads', default='2', type=int, help='DuckDB threads count')
+merge_dbs_parser.add_argument('--temp_directory', dest='temp_directory', default='data/duckdb_tmp', help='Path to DuckDB temorary directory')
+merge_dbs_parser.add_argument('--create_index', action='store_true', dest='create_index', help='Index created DB')
+
+# call command
+call_parser = commands.add_parser('call', help='Call MNV from vcf file')
+call_parser.add_argument('--input_vcf', '-i', dest='input_vcf', required=True, help='Path to input VCF')
+call_parser.add_argument('--output_vcf', '-o', dest='output_vcf', required=True, help='Path to output VCF')
+call_parser.add_argument('--fasta', '-f', dest='fasta', required=True, help='Path to input FASTA')
+call_parser.add_argument('--bam', '-b', dest='bam', required=True, help='Path to input BAM')
+call_parser.add_argument('--genozip_ref', '-gr', dest='genozip_ref', help='Path to input genozip reference')
+call_parser.add_argument('--bed', help='Path to BED')
+call_parser.add_argument('--mnv_size', '-s', dest='mnv_size', type=int, default=3, help='Max region size of MNV in inner BED')
+call_parser.add_argument('--merge_overlapped_regions', '-m', dest='merge_overlapped_regions', choices=[0, 1], type=int, default=0, help='Merge overlapped regions in mnv_candidates.bed')
+call_parser.add_argument('--only_pass_variants', '-p', dest='only_pass_variants', choices=[0, 1], type=int, default=1, help='Use only PASS VCF variants for building mnv_candidates.bed')
+call_parser.add_argument('--cds_table', dest='cds_table', type=str, help='Path to CDS table')
+call_parser.add_argument('--compress', '-c', dest='compression', default=1, choices=[0, 1], type=int, help='Compress output VCF with BGZIP: 0 or 1 (default: 1)')
+call_parser.add_argument('--remove_intermediate_files', '-rm', dest='rm_intermediate_files', default=1, choices=[0, 1], type=int, help='Remove intermediate files: 0 or 1 (default: 1)')
+
+# annotate command
+annotate_parser = commands.add_parser('annotate', help='Annotate VCF')
+annotate_parser.add_argument('--input_vcf', '-i', dest='input_vcf', required=True, help='Path to input VCF')
+annotate_parser.add_argument('--output_vcf', '-o', dest='output_vcf', required=True, help='Path to output VCF')
+annotate_parser.add_argument('--db_filepath', '-db', dest='db_filepath', required=True, help='Path to aa_annotation_db')
+annotate_parser.add_argument('--protein_fasta_filepath', '-p', dest='protein_fasta_filepath',  help='Path to protein fasta file')
+annotate_parser.add_argument('--transcripts_to_protein_filepath', '-t', dest='transcripts_to_protein_filepath', help='Path to transcripts_to_protein file')
+annotate_parser.add_argument('--data_types', '-d', dest='data_types', help='Set data types of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
+annotate_parser.add_argument('--aggregation_types', '-a', dest='aggregation_types', help='Set aggregation types (Pandas) of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
+annotate_parser.add_argument('--drop_version', action='store_true', dest='drop_version', help="Drop transcript's version in VEP/SnpEff annotation")
+
+
+# General args parser
 args = parser.parse_args()
 
-if args.bed and not args.input_vcf.endswith('.gz'):
-    raise ValueError("Using BED requires a BGZF-compressed and indexed VCF")
-if args.bam.endswith('.bam.genozip') and not args.genozip_ref:
-    raise ValueError('Genozip BAM requires genozip reference')
+# ==============================================================================================================
+# Imports
+# ==============================================================================================================
+from utils import fetch_file, fetch_gz_file_as_bgz, run_command, create_mnv_candidate_regions, index_bam
+from gtf_utils import keep_only_main_gtf_transcripts, create_bed_by_gtf_features, calculate_cds_pos, gz_to_bgz, index_gtf
+from dbs_utils import create_transcripts_mapping, prepare_clinvar, prepare_alphamissense, merge_dbs, index_annotations_dbs
+from annotation_utils import cis2mnv_annotate
+from pathlib import Path
+import json
+import pandas as pd
+import pyranges1 as pr
+# ==============================================================================================================
+
+# Filepaths
+main_path = Path.cwd()
+refs_dir = main_path / 'data/refs'
+mappings_dir = main_path / 'data/refs/mappings'
+dbs_dir = main_path / 'data/dbs'
+
 
 # ==============================================================================================================
-# Индексируем VCF (если сжат BGZIP)
+# Install/download bundle files command (install_bundle)
 # ==============================================================================================================
-if args.input_vcf.endswith('.gz'):
-    command = f'bcftools index -f -t "{args.input_vcf}"'
-    subprocess.run(command, shell=True, check=True)
-
-# ==============================================================================================================
-# Создаем BED файл, который включает в себя регионы с интервалами позиций вариантов из vcf файла, находящихся на расстоянии не более заданного (по дефотку = 3 (расстояние одного триплета)).
-# ==============================================================================================================
-mnv_candidates_pr = create_mnv_candidate_regions(vcf_filepath=args.input_vcf, bed_filepath=args.bed, max_region_length=args.mnv_size, cds_table_filepath=args.cds_table, merge_overlapped_regions=args.merge_overlapped_regions, only_pass_variants=args.only_pass_variants) # Даже если BED/CDS_table не переданы, то args.bed/args.cds_table вернет None, что функция учитывает.
-mnv_candidates_bed_filepath = args.input_vcf.removesuffix('.gz').removesuffix('.vcf') + '.mnv_candidates.bed'
-mnv_candidates_pr.to_bed(mnv_candidates_bed_filepath)
-
-# ==============================================================================================================
-# Если используется Genozip BAM и BED файл, то нужно извлечь регионы в новый BAM.
-# ==============================================================================================================
-if args.bam.endswith('.bam.genozip'):
+if args.command == 'download_bundle':
     # --------------------------------------------------------------------------------------------------------------
-    # Создание BED (TSV) файла с расширенными интервалами для извлечения ридов из .bam.genozip
+    # Set files urls
     # --------------------------------------------------------------------------------------------------------------
-    mnv_candidates_pr_extended = (
-        mnv_candidates_pr.extend_ranges(ext_5=170, use_strand=False) # Делаем отступы влево на длину рида (или больше) из-за особенностей извлечения ридов genozip - по первой позиции рида.
-        .clip_ranges() # Нужен чтобы при отступе влево не уйти в отрицательные позиции хромосомы.
+    refs_urls = {
+        'ensembl': {
+            'reference.fna.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.toplevel.fa.gz',
+            'reference.gtf.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/gtf/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.chr.gtf.gz',
+            'reference.faa.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/fasta/homo_sapiens/pep/Homo_sapiens.GRCh38.pep.all.fa.gz'
+        },
+        'refseq': {
+            'reference.fna.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz',
+            'reference.gtf.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.gtf.gz',
+            'reference.faa.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_protein.faa.gz',
+        }
+    }
+
+    mappings_urls = {
+        'chr_mappings.txt': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_assembly_report.txt',
+        'ensembl_to_refseq_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.refseq.tsv.gz',
+        'ensembl_to_uniprot_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.uniprot.tsv.gz',
+    }
+
+    dbs_urls = {
+        'clinvar.txt.gz': 'https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/variant_summary.txt.gz',
+        'alpha_missense.tsv.gz': 'https://storage.googleapis.com/dm_alphamissense/AlphaMissense_aa_substitutions.tsv.gz',
+        'alpha_missense_isoforms.tsv.gz': 'https://storage.googleapis.com/dm_alphamissense/AlphaMissense_isoforms_aa_substitutions.tsv.gz'
+    }
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Download files
+    # --------------------------------------------------------------------------------------------------------------
+    for filename, url in refs_urls[args.source].items():
+        if filename.endswith(('.fa.gz', '.fasta.gz', '.faa.gz', '.fna.gz')):
+            fetch_gz_file_as_bgz(url, output_dir = refs_dir, filename = filename)
+        else:
+            fetch_file(url, output_dir = refs_dir, filename = filename)
+
+    for filename, url in mappings_urls.items():
+        fetch_file(url, output_dir = mappings_dir, filename = filename)
+
+    for filename, url in dbs_urls.items():
+        fetch_file(url, output_dir = dbs_dir, filename = filename)
+
+
+# ==============================================================================================================
+# Prepare reference files command (prepare_refs)
+# ==============================================================================================================
+if args.command == 'prepare_refs':
+    # ==============================================================================================================
+    # Загружаем GTF в PyRanges
+    # ==============================================================================================================
+    gtf_pr = pr.read_gtf(args.input_gtf, duplicate_attr=True)
+
+    # ==============================================================================================================
+    # Делаем мжппинг названий хромосом при необходимости.
+    # ==============================================================================================================
+    if args.chr_mapping:
+        source_format, target_format = args.chr_mapping
+        if source_format == target_format:
+            raise ValueError("source_format and target_format can't be the same")
+
+        # Читаем файл с мэппингами и создаем словарь с нужными столбцами/списками
+        chr_formats = {
+                'ucsc': 'UCSC-style-name',
+                'refseq': 'RefSeq-Accn',
+                'genbank': 'GenBank-Accn',
+                'ensembl': 'Sequence-Name',
+            }
+
+        columns_names = ['Sequence-Name', 'Sequence-Role', 'Assigned-Molecule', 'Assigned-Molecule-Location/Type', 'GenBank-Accn', 'Relationship', 'RefSeq-Accn', 'Assembly-Unit', 'Sequence-Length', 'UCSC-style-name']
+        chr_mappings_df = pd.read_csv(args.chr_mappings_filepath, sep='\t', dtype=str, comment='#', names=columns_names)
+        chr_mappings_df_short = chr_mappings_df[[chr_formats[source_format], chr_formats[target_format]]].replace('na', pd.NA).dropna()
+        chr_mappings = dict(zip(chr_mappings_df_short[chr_formats[source_format]], chr_mappings_df_short[chr_formats[target_format]]))
+
+        # Проверяем, что имеются мэппинги для всех хромосом.
+        chromosomes = gtf_pr['Chromosome'].astype(str)
+        unmapped = set(chromosomes) - set(chr_mappings)
+
+        if unmapped:
+            raise ValueError(
+                f'Нет соответствий для хромосом: {", ".join(sorted(unmapped))}'
+            )
+
+        # Выполняем мэппинг
+        gtf_pr['Chromosome'] = gtf_pr['Chromosome'].astype(str).replace(chr_mappings)
+
+    # ==============================================================================================================
+    # Создание файлов json трансишинов из transcript_id в protein_id из GTF
+    # ==============================================================================================================
+    transcripts_to_protein_pr = gtf_pr.query('Feature == "CDS"')[['transcript_id', 'protein_id']].drop_duplicates().dropna()
+
+    transcripts_to_protein_output_filepath = mappings_dir / 'transcripts_id_to_protein_id.json'
+    with open(transcripts_to_protein_output_filepath, 'w', encoding='utf-8') as file:
+        json.dump(dict(zip(transcripts_to_protein_pr['transcript_id'], transcripts_to_protein_pr['protein_id'])), file, ensure_ascii=False)
+
+    transcripts_to_protein_no_version_output_filepath = mappings_dir / 'transcripts_id_to_protein_id_no_version.json' # Версии нет только у транскрипта - ключа, у белка - значения - есть.
+    with open(transcripts_to_protein_no_version_output_filepath, 'w', encoding='utf-8') as file:
+        json.dump(dict(zip(transcripts_to_protein_pr['transcript_id'].str.split('.').str[0], transcripts_to_protein_pr['protein_id'])), file, ensure_ascii=False)
+
+    # ==============================================================================================================
+    # Оставляем только по одному основному транскрипту на каждый ген (MANE Select/Ensembl Canonical/other + MANE_Plus_Clinical).
+    # ==============================================================================================================
+    if keep_only_main_gtf_transcripts:
+        main_transcripts_pr = keep_only_main_gtf_transcripts(gtf_pr)
+
+        gtf_main_transcripts = set(main_transcripts_pr['transcript_id'])
+        gtf_main_gene_ids = set(main_transcripts_pr['gene_id'])
+
+        # ==============================================================================================================
+        # Создаем  отсортированный GTF файл включающий в себя все Feature, но только по main транскриптам.
+        # ==============================================================================================================
+        gtf_pr_main_transcripts = gtf_pr.query('(Feature == "gene" and gene_id in @gtf_main_gene_ids) or transcript_id in @gtf_main_transcripts')
+        gtf_pr_main_transcripts = gtf_pr_main_transcripts.sort_values(['Chromosome', 'Start', 'End'], kind='stable')
+
+        gtf_main_transcripts_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.tmp.gtf.gz'
+        gtf_pr_main_transcripts.to_gtf(gtf_main_transcripts_filepath, compression='gzip')
+
+        gtf_main_transcripts_bgzipped_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.gtf.gz'
+        gz_to_bgz(gtf_main_transcripts_filepath, gtf_main_transcripts_bgzipped_filepath)
+        index_gtf(gtf_main_transcripts_bgzipped_filepath)
+
+    # ==============================================================================================================
+    # Оставляем CDS и stop_codon только по одному основному транскрипту (+ MANE_Plus_Clinical).
+    # ==============================================================================================================
+    gtf_dir = Path(args.input_gtf).resolve().parent
+
+    # --------------------------------------------------------------------------------------------------------------
+    # CDS и stop_codon
+    # --------------------------------------------------------------------------------------------------------------
+    cds_filepath = gtf_dir / 'cds.bed'
+
+    target_features = ['CDS', 'stop_codon']
+    cds_pr = gtf_pr_main_transcripts.query('Feature in @target_features')
+    cds_pr_short = (
+        cds_pr[['Chromosome', 'Start', 'End']]
         .merge_overlaps()
         .sort_ranges()
     )
+    cds_pr_short.to_bed(cds_filepath)
 
-    # Нужно учитывать, что BED (TSV) это 0-based формат, а genozip использует 1-based координаты.
-    # Таким образом, без дополнительной корректировки (которая здесь делаться не будет), мы захватим 1 дополнительную полизицию слева.
-    mnv_candidates_extended_filepath = mnv_candidates_bed_filepath.removesuffix('.bed') + '_extended.tsv'
-    mnv_candidates_pr_extended.to_csv(mnv_candidates_extended_filepath, index=False, header=False, sep='\t')
+    # ==============================================================================================================
+    # Расчитываем начало и конец CDS/stop_codon по cds позициям, а не только по хромосомным.
+    # ==============================================================================================================
+    cds_table_filepath = refs_dir / 'cds_table.parquet'
+
+    cds_table_pr = calculate_cds_pos(cds_pr)
+    cds_table_pr_short = cds_table_pr[['Chromosome', 'Start', 'End', 'Strand', 'transcript_id', 'cds_start', 'cds_end']]
+    cds_table_pr_short = cds_table_pr_short.sort_values(['Chromosome', 'Start', 'End']).reset_index(drop=True)
+    cds_table_pr_short.to_parquet(cds_table_filepath, index=False, compression='snappy', engine='pyarrow')
+
+    # ==============================================================================================================
+    # Удаляем промежуточные файлы при необходимости.
+    # ==============================================================================================================
+    if args.rm_intermediate_files:
+        Path(gtf_main_transcripts_filepath).unlink(missing_ok=True)
+
+
+#==============================================================================================================
+# Prepare DBs command (prepare_dbs)
+#==============================================================================================================
+if args.command == 'prepare_dbs':
+    # ==============================================================================================================
+    # Prepare ClinVar
+    # ==============================================================================================================
+    clinvar_filepath = 'data/dbs/clinvar.txt.gz'
+    clinvar_output_filepath = clinvar_filepath.removesuffix('.gz').removesuffix('.txt') + '.prepared.tsv.gz'
+    prepare_clinvar(clinvar_filepath, clinvar_output_filepath, assembly='GRCh38', mapping_df=None)
+
+    # ==============================================================================================================
+    # Prepare AlphaMissense
+    # ==============================================================================================================
+    alphamissense_filepath = 'data/dbs/alpha_missense.tsv.gz'
+    alphamissense_isoforms_filepath = 'data/dbs/alpha_missense_isoforms.tsv.gz'
+    alphamissense_output_filepath = alphamissense_filepath.removesuffix('.gz').removesuffix('.tsv') + '.prepared.tsv.gz'
 
     # --------------------------------------------------------------------------------------------------------------
-    # Извлекает риды из .bam.genozip по расширенным регионам mnv_candidates, сохраняем в BAM.
+    # Create mappings
     # --------------------------------------------------------------------------------------------------------------
-    bam_filepath = args.bam.removesuffix('.genozip').removesuffix('.bam') + '.extracted.bam'
-    intermediate_bam_filepath = bam_filepath # Для последующего удаления, не затрагивая оригинальный BAM
-
-    command = f'''genocat "{args.bam}" \
-        --reference "{args.genozip_ref}" \
-        -R "{mnv_candidates_extended_filepath}" \
-        --force \
-        --output "{bam_filepath}"'''
-    subprocess.run(command, shell=True, check=True)
+    ensembl_refseq_filepath = 'data/refs/mappings/ensembl_to_refseq_mappings.tsv.gz'
+    ensembl_uniprot_filepath = 'data/refs/mappings/ensembl_to_uniprot_mappings.tsv.gz'
+    uniprot_refseq_transcripts_mapping = create_transcripts_mapping(ensembl_refseq_filepath=ensembl_refseq_filepath, ensembl_uniprot_filepath=ensembl_uniprot_filepath, mapping=['uniprot', 'refseq'], output_format='dict')
+    ensembl_refseq_transcripts_mapping = create_transcripts_mapping(ensembl_refseq_filepath=ensembl_refseq_filepath, ensembl_uniprot_filepath=ensembl_uniprot_filepath, mapping=['ensembl', 'refseq'], output_format='dict')
 
     # --------------------------------------------------------------------------------------------------------------
-    # Индексируем новый BAM
+    # Prepare
     # --------------------------------------------------------------------------------------------------------------
-    command = f'samtools index "{bam_filepath}"'
-    subprocess.run(command, shell=True, check=True)
-else:
-    bam_filepath = args.bam
-    index_bam(bam_filepath)
+    prepare_alphamissense(alphamissense_filepath, alphamissense_output_filepath, mapping_dict=uniprot_refseq_transcripts_mapping, write_mode='w', stats=True)
+    prepare_alphamissense(alphamissense_isoforms_filepath, alphamissense_output_filepath, mapping_dict=ensembl_refseq_transcripts_mapping, drop_version=True, write_mode='a', stats=True)
 
-# ==============================================================================================================
-# Вариант коллинг при помощи FreeBayes.
-# ==============================================================================================================
 
-# --------------------------------------------------------------------------------------------------------------
-# Запускаем коллинг
-# --------------------------------------------------------------------------------------------------------------
-compression = '| bgzip -c' if args.compression == 1 else ''
-rm_dup = '--rm-dup exact' if args.merge_overlapped_regions == 0 else ''
+#==============================================================================================================
+# Merge DBs command (merge_dbs)
+#==============================================================================================================
+if args.command == 'merge_dbs':
+    merge_dbs(args.input_filepath, args.output_filepath, memory_limit=args.memory_limit, threads=args.threads, temp_directory=args.temp_directory)
+    if args.create_index:
+        index_annotations_dbs(args.output_filepath)
 
-# --haplotype-length несовсем подходящее название. Его другое имя — --max-complex-gap 3, то есть «максимальный промежуток совпадений с референсом между изменениями».
-command = f'''freebayes \
-        -f "{args.fasta}" \
-        -t "{mnv_candidates_bed_filepath}" \
-        --haplotype-length 1 \
-        "{bam_filepath}" \
-        | bcftools norm -f {args.fasta} -m -any {rm_dup} \
-        | vcffilter -f "TYPE = complex | TYPE = mnp" \
-        {compression} > "{args.output_vcf}"'''
-subprocess.run(command, shell=True, check=True)
 
-if args.rm_intermediate_files:
-    Path(mnv_candidates_bed_filepath).unlink(missing_ok=True)
+#==============================================================================================================
+# Call MNV command (call)
+#==============================================================================================================
+if args.command == 'call':
+    if args.bed and not args.input_vcf.endswith('.gz'):
+        raise ValueError("Using BED requires a BGZF-compressed and indexed VCF")
+    if args.bam.endswith('.bam.genozip') and not args.genozip_ref:
+        raise ValueError('Genozip BAM requires genozip reference')
+
+    # ==============================================================================================================
+    # Индексируем VCF (если сжат BGZIP)
+    # ==============================================================================================================
+    if args.input_vcf.endswith('.gz'):
+        command = f'bcftools index -f -t "{args.input_vcf}"'
+        run_command(command)
+
+    # ==============================================================================================================
+    # Создаем BED файл, который включает в себя регионы с интервалами позиций вариантов из vcf файла, находящихся на расстоянии не более заданного (по дефотку = 3 (расстояние одного триплета)).
+    # ==============================================================================================================
+    mnv_candidates_pr = create_mnv_candidate_regions(vcf_filepath=args.input_vcf, bed_filepath=args.bed, max_region_length=args.mnv_size, cds_table_filepath=args.cds_table, merge_overlapped_regions=args.merge_overlapped_regions, only_pass_variants=args.only_pass_variants) # Даже если BED/CDS_table не переданы, то args.bed/args.cds_table вернет None, что функция учитывает.
+    mnv_candidates_bed_filepath = args.input_vcf.removesuffix('.gz').removesuffix('.vcf') + '.mnv_candidates.bed'
+    mnv_candidates_pr.to_bed(mnv_candidates_bed_filepath)
+
+    # ==============================================================================================================
+    # Если используется Genozip BAM и BED файл, то нужно извлечь регионы в новый BAM.
+    # ==============================================================================================================
     if args.bam.endswith('.bam.genozip'):
-        Path(mnv_candidates_extended_filepath).unlink(missing_ok=True)
-        Path(intermediate_bam_filepath).unlink(missing_ok=True)
-        Path(intermediate_bam_filepath + '.bai').unlink(missing_ok=True)
+        # --------------------------------------------------------------------------------------------------------------
+        # Создание BED (TSV) файла с расширенными интервалами для извлечения ридов из .bam.genozip
+        # --------------------------------------------------------------------------------------------------------------
+        mnv_candidates_pr_extended = (
+            mnv_candidates_pr.extend_ranges(ext_5=170, use_strand=False) # Делаем отступы влево на длину рида (или больше) из-за особенностей извлечения ридов genozip - по первой позиции рида.
+            .clip_ranges() # Нужен чтобы при отступе влево не уйти в отрицательные позиции хромосомы.
+            .merge_overlaps()
+            .sort_ranges()
+        )
+
+        # Нужно учитывать, что BED (TSV) это 0-based формат, а genozip использует 1-based координаты.
+        # Таким образом, без дополнительной корректировки (которая здесь делаться не будет), мы захватим 1 дополнительную полизицию слева.
+        mnv_candidates_extended_filepath = mnv_candidates_bed_filepath.removesuffix('.bed') + '_extended.tsv'
+        mnv_candidates_pr_extended.to_csv(mnv_candidates_extended_filepath, index=False, header=False, sep='\t')
+
+        # --------------------------------------------------------------------------------------------------------------
+        # Извлекает риды из .bam.genozip по расширенным регионам mnv_candidates, сохраняем в BAM.
+        # --------------------------------------------------------------------------------------------------------------
+        bam_filepath = args.bam.removesuffix('.genozip').removesuffix('.bam') + '.extracted.bam'
+        intermediate_bam_filepath = bam_filepath # Для последующего удаления, не затрагивая оригинальный BAM
+
+        command = f'''genocat "{args.bam}" \
+            --reference "{args.genozip_ref}" \
+            -R "{mnv_candidates_extended_filepath}" \
+            --force \
+            --output "{bam_filepath}"'''
+        run_command(command)
+
+        # --------------------------------------------------------------------------------------------------------------
+        # Индексируем новый BAM
+        # --------------------------------------------------------------------------------------------------------------
+        command = f'samtools index "{bam_filepath}"'
+        run_command(command)
+    else:
+        bam_filepath = args.bam
+        index_bam(bam_filepath)
+
+    # ==============================================================================================================
+    # Вариант коллинг при помощи FreeBayes.
+    # ==============================================================================================================
+
+    # --------------------------------------------------------------------------------------------------------------
+    # Запускаем коллинг
+    # --------------------------------------------------------------------------------------------------------------
+    compression = '| bgzip -c' if args.compression == 1 else ''
+    rm_dup = '--rm-dup exact' if args.merge_overlapped_regions == 0 else ''
+
+    # --haplotype-length несовсем подходящее название. Его другое имя — --max-complex-gap 3, то есть «максимальный промежуток совпадений с референсом между изменениями».
+    command = f'''freebayes \
+            -f "{args.fasta}" \
+            -t "{mnv_candidates_bed_filepath}" \
+            --haplotype-length 1 \
+            "{bam_filepath}" \
+            | bcftools norm -f "{args.fasta}" -m -any {rm_dup} \
+            | vcffilter -f "TYPE = complex | TYPE = mnp" \
+            {compression} > "{args.output_vcf}"'''
+    run_command(command, pipefail=True)
+
+    if args.rm_intermediate_files:
+        Path(mnv_candidates_bed_filepath).unlink(missing_ok=True)
+        if args.bam.endswith('.bam.genozip'):
+            Path(mnv_candidates_extended_filepath).unlink(missing_ok=True)
+            Path(intermediate_bam_filepath).unlink(missing_ok=True)
+            Path(intermediate_bam_filepath + '.bai').unlink(missing_ok=True)
+
+
+#==============================================================================================================
+# Annotate MNV command (annotate)
+#==============================================================================================================
+if args.command == 'annotate':
+    cis2mnv_annotate(input_vcf_filepath=args.input_vcf, db_filepath=args.db_filepath, output_vcf_filepath=args.output_vcf, protein_fasta_filepath=args.protein_fasta_filepath, transcripts_to_protein_filepath=args.transcripts_to_protein_filepath, data_types=args.data_types, aggregation_types=args.aggregation_types, drop_version=args.drop_version)
