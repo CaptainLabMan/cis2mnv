@@ -1,4 +1,4 @@
-from utils import run_command
+from .utils import run_command
 import gzip
 from pathlib import Path
 import shutil

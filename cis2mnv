@@ -14,8 +14,8 @@ download_bundle_parser.add_argument('--ensembl_version', '-v', dest='ensembl_ver
 prepare_refs_parser = commands.add_parser('prepare_refs', help='Prepare references')
 prepare_refs_parser.add_argument('--input_gtf', '-i', dest='input_gtf', required=True, help='Path to input GTF')
 prepare_refs_parser.add_argument('--chr_mapping', '-m', dest='chr_mapping', nargs=2, metavar=('source', 'target'), choices=['ucsc', 'ensembl', 'genbank', 'refseq'], help='Mapping chromosome names from to: "ucsc" (chr1) / "ensembl" (1) / "genbank" (CM000663.2) / "refseq" (NC_000001.11). Example: --chr_mapping ferseq ensembl')
-prepare_refs_parser.add_argument('--chr_mappings_filepath', dest='chr_mappings_filepath', default='data/refs/mappings/chr_mappings.txt' help='Mappings filepath')
-prepare_refs_parser.add_argument('--keep_only_main_gtf_transcripts', action='store_true', dest='keep_only_main_gtf_transcripts', help="Ot creates GTF with only main transcript (MANE_Select, Ensembl Canonical etc.) per gene")
+prepare_refs_parser.add_argument('--chr_mappings_filepath', dest='chr_mappings_filepath', default='data/refs/mappings/chr_mappings.txt', help='Mappings filepath')
+prepare_refs_parser.add_argument('--keep_only_main_gtf_transcripts', action='store_true', dest='keep_only_main_gtf_transcripts', help='Create GTF with only main transcript (MANE_Select, Ensembl Canonical etc.) per gene')
 prepare_refs_parser.add_argument('--remove_intermediate_files', '-rm', action='store_true', dest='rm_intermediate_files', help='Remove intermediate files')
 
 # prepare_dbs command
@@ -63,10 +63,10 @@ args = parser.parse_args()
 # ==============================================================================================================
 # Imports
 # ==============================================================================================================
-from utils import fetch_file, fetch_gz_file_as_bgz, run_command, create_mnv_candidate_regions, index_bam
-from gtf_utils import keep_only_main_gtf_transcripts, create_bed_by_gtf_features, calculate_cds_pos, gz_to_bgz, index_gtf
-from dbs_utils import create_transcripts_mapping, prepare_clinvar, prepare_alphamissense, merge_dbs, index_annotations_dbs
-from annotation_utils import cis2mnv_annotate
+from utils.utils import fetch_file, fetch_gz_file_as_bgz, run_command, create_mnv_candidate_regions, index_bam
+from utils.gtf_utils import keep_only_main_gtf_transcripts, calculate_cds_pos, gz_to_bgz, index_gtf
+from utils.dbs_utils import create_transcripts_mapping, prepare_clinvar, prepare_alphamissense, merge_dbs, index_annotations_dbs
+from utils.annotation_utils import cis2mnv_annotate
 from pathlib import Path
 import json
 import pandas as pd
@@ -102,8 +102,8 @@ if args.command == 'download_bundle':
 
     mappings_urls = {
         'chr_mappings.txt': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_assembly_report.txt',
-        'ensembl_to_refseq_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.refseq.tsv.gz',
-        'ensembl_to_uniprot_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.uniprot.tsv.gz',
+        'ensembl_id_to_refseq_id_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.refseq.tsv.gz',
+        'ensembl_id_to_uniprot_id_mappings.tsv.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/tsv/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.uniprot.tsv.gz',
     }
 
     dbs_urls = {

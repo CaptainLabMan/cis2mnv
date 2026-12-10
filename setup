@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
-from utils import run_command
+from utils.utils import run_command
 
 parser = argparse.ArgumentParser(description='Quick setup')
 parser.add_argument('--source', '-s', choices=['ensembl', 'refseq'], required=True, help='References sources: ensembl / refseq')
@@ -11,7 +11,7 @@ source = args.source
 
 env_command = 'mamba run -n cis2mnv.venv'
 
-command = f'{env_command} ./cis2mnv install_bundle --source {source}'
+command = f'{env_command} ./cis2mnv download_bundle --source {source}'
 run_command(command)
 
 gtf_filepath = f'data/refs/reference.gtf.gz'
