@@ -12,7 +12,7 @@ download_bundle_parser.add_argument('--ensembl_version', '-v', dest='ensembl_ver
 
 # prepare_refs command
 prepare_refs_parser = commands.add_parser('prepare_refs', help='Prepare references')
-prepare_refs_parser.add_argument('--input_gtf', '-i', dest='input_gtf', required=True, help='Path to input GTF')
+prepare_refs_parser.add_argument('--input_gtf', '-i', dest='input_gtf', required=True, default='/data/refs/reference.gtf.gz', help='Path to input GTF')
 prepare_refs_parser.add_argument('--chr_mapping', '-m', dest='chr_mapping', nargs=2, metavar=('source', 'target'), choices=['ucsc', 'ensembl', 'genbank', 'refseq'], help='Mapping chromosome names from to: "ucsc" (chr1) / "ensembl" (1) / "genbank" (CM000663.2) / "refseq" (NC_000001.11). Example: --chr_mapping ferseq ensembl')
 prepare_refs_parser.add_argument('--chr_mappings_filepath', dest='chr_mappings_filepath', default='data/refs/mappings/chr_mappings.txt', help='Mappings filepath')
 prepare_refs_parser.add_argument('--keep_only_main_gtf_transcripts', action='store_true', dest='keep_only_main_gtf_transcripts', help='Create GTF with only main transcript (MANE_Select, Ensembl Canonical etc.) per gene')
