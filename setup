@@ -11,21 +11,21 @@ source = args.source
 
 env_command = 'mamba run -n cis2mnv.venv'
 
-command = f'{env_command} ./cis2mnv download_bundle --source {source}'
+command = f'./cis2mnv download_bundle --source {source}'
 run_command(command)
 
 gtf_filepath = f'data/refs/reference.gtf.gz'
 chr_mappings_filepath = f'data/refs/mappings/chr_mappings.txt'
-command = f'{env_command} ./cis2mnv prepare_refs --input_gtf {gtf_filepath} --chr_mapping refseq ucsc --chr_mappings_filepath {chr_mappings_filepath} -rm'
+command = f'./cis2mnv prepare_refs --input_gtf {gtf_filepath} --chr_mapping refseq ucsc --chr_mappings_filepath {chr_mappings_filepath} -rm'
 run_command(command)
 
-command = f'{env_command} ./cis2mnv prepare_dbs'
+command = f'./cis2mnv prepare_dbs'
 run_command(command)
 
-clinvar_db_prepared_filepath = 'data/dbs/clinvar.prepared.tsv.gz'
 alpha_missense_db_prepared_filepath = 'data/dbs/alpha_missense.prepared.tsv.gz'
-aa_annotation_db_filepath = 'data/dbs/aa_annotation_db.tsv.gz'
-command = f'{env_command} ./cis2mnv merge_dbs --input_filepath {clinvar_db_prepared_filepath} {alpha_missense_db_prepared_filepath} --output_filepath {aa_annotation_db_filepath}'
+clinvar_db_prepared_filepath = 'data/dbs/clinvar.prepared.tsv.gz'
+aa_annotation_db_filepath = 'data/dbs/aa_annotations_db.tsv.gz'
+command = f'./cis2mnv merge_dbs --input_filepath {alpha_missense_db_prepared_filepath} {clinvar_db_prepared_filepath} --output_filepath {aa_annotation_db_filepath} --create_index'
 run_command(command)
 
 

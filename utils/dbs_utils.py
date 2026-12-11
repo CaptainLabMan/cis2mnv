@@ -334,7 +334,7 @@ def merge_dbs(sources: list, output_filepath: str, memory_limit: int = 4, thread
     return output_filepath
 
 
-def index_annotations_dbs(input_filepath):
+def index_annotations_db(input_filepath):
     pysam.tabix_index(
         input_filepath,
         seq_col=0,

@@ -51,9 +51,9 @@ annotate_parser.add_argument('--input_vcf', '-i', dest='input_vcf', required=Tru
 annotate_parser.add_argument('--output_vcf', '-o', dest='output_vcf', required=True, help='Path to output VCF')
 annotate_parser.add_argument('--db_filepath', '-db', dest='db_filepath', required=True, help='Path to aa_annotation_db')
 annotate_parser.add_argument('--protein_fasta_filepath', '-p', dest='protein_fasta_filepath',  help='Path to protein fasta file')
-annotate_parser.add_argument('--transcripts_to_protein_filepath', '-t', dest='transcripts_to_protein_filepath', help='Path to transcripts_to_protein file')
-annotate_parser.add_argument('--data_types', '-d', dest='data_types', help='Set data types of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
-annotate_parser.add_argument('--aggregation_types', '-a', dest='aggregation_types', help='Set aggregation types (Pandas) of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
+annotate_parser.add_argument('--transcript_id_to_protein_id_mappings_filepath', '-t', dest='transcript_id_to_protein_id_mappings_filepath', help='Path to transcript_id_to_protein_id_mappings file')
+annotate_parser.add_argument('--data_types', '-d', dest='data_types', nargs='+', help='Set data types of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
+annotate_parser.add_argument('--aggregation_types', '-a', dest='aggregation_types', nargs='+', help='Set aggregation types (Pandas) of aa_annotation_db columns. Format: column_1=type1 column_2=type_2')
 annotate_parser.add_argument('--drop_version', action='store_true', dest='drop_version', help="Drop transcript's version in VEP/SnpEff annotation")
 
 
@@ -65,7 +65,7 @@ args = parser.parse_args()
 # ==============================================================================================================
 from utils.utils import fetch_file, fetch_gz_file_as_bgz, run_command, create_mnv_candidate_regions, index_bam
 from utils.gtf_utils import keep_only_main_gtf_transcripts, calculate_cds_pos, gz_to_bgz, index_gtf
-from utils.dbs_utils import create_transcripts_mapping, prepare_clinvar, prepare_alphamissense, merge_dbs, index_annotations_dbs
+from utils.dbs_utils import create_transcripts_mapping, prepare_clinvar, prepare_alphamissense, merge_dbs, index_annotations_db
 from utils.annotation_utils import cis2mnv_annotate
 from pathlib import Path
 import json
@@ -173,15 +173,15 @@ if args.command == 'prepare_refs':
     # ==============================================================================================================
     # Создание файлов json трансишинов из transcript_id в protein_id из GTF
     # ==============================================================================================================
-    transcripts_to_protein_pr = gtf_pr.query('Feature == "CDS"')[['transcript_id', 'protein_id']].drop_duplicates().dropna()
+    transcript_id_to_protein_id_pr = gtf_pr.query('Feature == "CDS"')[['transcript_id', 'protein_id']].drop_duplicates().dropna()
 
-    transcripts_to_protein_output_filepath = mappings_dir / 'transcripts_id_to_protein_id.json'
-    with open(transcripts_to_protein_output_filepath, 'w', encoding='utf-8') as file:
-        json.dump(dict(zip(transcripts_to_protein_pr['transcript_id'], transcripts_to_protein_pr['protein_id'])), file, ensure_ascii=False)
+    transcript_id_to_protein_id_mappings_output_filepath = mappings_dir / 'transcript_id_to_protein_id_mappings.json'
+    with open(transcript_id_to_protein_id_mappings_output_filepath, 'w', encoding='utf-8') as file:
+        json.dump(dict(zip(transcript_id_to_protein_id_pr['transcript_id'], transcript_id_to_protein_id_pr['protein_id'])), file, ensure_ascii=False)
 
-    transcripts_to_protein_no_version_output_filepath = mappings_dir / 'transcripts_id_to_protein_id_no_version.json' # Версии нет только у транскрипта - ключа, у белка - значения - есть.
-    with open(transcripts_to_protein_no_version_output_filepath, 'w', encoding='utf-8') as file:
-        json.dump(dict(zip(transcripts_to_protein_pr['transcript_id'].str.split('.').str[0], transcripts_to_protein_pr['protein_id'])), file, ensure_ascii=False)
+    transcript_id_to_protein_id_mappings_no_version_output_filepath = mappings_dir / 'transcript_id_to_protein_id_mappings_no_version.json' # Версии нет только у транскрипта - ключа, у белка - значения - есть.
+    with open(transcript_id_to_protein_id_mappings_no_version_output_filepath, 'w', encoding='utf-8') as file:
+        json.dump(dict(zip(transcript_id_to_protein_id_pr['transcript_id'].str.split('.').str[0], transcript_id_to_protein_id_pr['protein_id'])), file, ensure_ascii=False)
 
     # ==============================================================================================================
     # Оставляем только по одному основному транскрипту на каждый ген (MANE Select/Ensembl Canonical/other + MANE_Plus_Clinical).
@@ -206,14 +206,28 @@ if args.command == 'prepare_refs':
         index_gtf(gtf_main_transcripts_bgzipped_filepath)
 
     # ==============================================================================================================
-    # Оставляем CDS и stop_codon только по одному основному транскрипту (+ MANE_Plus_Clinical).
+    # Создаем BED файлы содержащие регионы transcript и CDS + stop_codon.
     # ==============================================================================================================
     gtf_dir = Path(args.input_gtf).resolve().parent
 
     # --------------------------------------------------------------------------------------------------------------
-    # CDS и stop_codon
+    # transcript
     # --------------------------------------------------------------------------------------------------------------
-    cds_filepath = gtf_dir / 'cds.bed'
+    transcript_bed_output_filepath = gtf_dir / 'transcript.bed'
+
+    target_features = ['transcript']
+    transcript_pr = gtf_pr_main_transcripts.query('Feature in @target_features')
+    transcript_pr_short = (
+        transcript_pr[['Chromosome', 'Start', 'End']]
+        .merge_overlaps()
+        .sort_ranges()
+    )
+    transcript_pr_short.to_bed(transcript_bed_output_filepath)
+
+    # --------------------------------------------------------------------------------------------------------------
+    # CDS + stop_codon
+    # --------------------------------------------------------------------------------------------------------------
+    cds_bed_output_filepath = gtf_dir / 'cds.bed'
 
     target_features = ['CDS', 'stop_codon']
     cds_pr = gtf_pr_main_transcripts.query('Feature in @target_features')
@@ -222,10 +236,10 @@ if args.command == 'prepare_refs':
         .merge_overlaps()
         .sort_ranges()
     )
-    cds_pr_short.to_bed(cds_filepath)
+    cds_pr_short.to_bed(cds_bed_output_filepath)
 
     # ==============================================================================================================
-    # Расчитываем начало и конец CDS/stop_codon по cds позициям, а не только по хромосомным.
+    # Расчитываем начало и конец CDS + stop_codon относительно CDS позиций, а не только хромосомнымных координат.
     # ==============================================================================================================
     cds_table_filepath = refs_dir / 'cds_table.parquet'
 
@@ -262,8 +276,8 @@ if args.command == 'prepare_dbs':
     # --------------------------------------------------------------------------------------------------------------
     # Create mappings
     # --------------------------------------------------------------------------------------------------------------
-    ensembl_refseq_filepath = 'data/refs/mappings/ensembl_to_refseq_mappings.tsv.gz'
-    ensembl_uniprot_filepath = 'data/refs/mappings/ensembl_to_uniprot_mappings.tsv.gz'
+    ensembl_refseq_filepath = 'data/refs/mappings/ensembl_id_to_refseq_id_mappings.tsv.gz'
+    ensembl_uniprot_filepath = 'data/refs/mappings/ensembl_id_to_uniprot_id_mappings.tsv.gz'
     uniprot_refseq_transcripts_mapping = create_transcripts_mapping(ensembl_refseq_filepath=ensembl_refseq_filepath, ensembl_uniprot_filepath=ensembl_uniprot_filepath, mapping=['uniprot', 'refseq'], output_format='dict')
     ensembl_refseq_transcripts_mapping = create_transcripts_mapping(ensembl_refseq_filepath=ensembl_refseq_filepath, ensembl_uniprot_filepath=ensembl_uniprot_filepath, mapping=['ensembl', 'refseq'], output_format='dict')
 
@@ -280,7 +294,7 @@ if args.command == 'prepare_dbs':
 if args.command == 'merge_dbs':
     merge_dbs(args.input_filepath, args.output_filepath, memory_limit=args.memory_limit, threads=args.threads, temp_directory=args.temp_directory)
     if args.create_index:
-        index_annotations_dbs(args.output_filepath)
+        index_annotations_db(args.output_filepath)
 
 
 #==============================================================================================================
@@ -380,4 +394,14 @@ if args.command == 'call':
 # Annotate MNV command (annotate)
 #==============================================================================================================
 if args.command == 'annotate':
-    cis2mnv_annotate(input_vcf_filepath=args.input_vcf, db_filepath=args.db_filepath, output_vcf_filepath=args.output_vcf, protein_fasta_filepath=args.protein_fasta_filepath, transcripts_to_protein_filepath=args.transcripts_to_protein_filepath, data_types=args.data_types, aggregation_types=args.aggregation_types, drop_version=args.drop_version)
+    data_types = dict(
+        item.split('=', 1)
+        for item in (args.data_types or [])
+    )
+
+    aggregation_types = dict(
+        item.split('=', 1)
+        for item in (args.aggregation_types or [])
+    )
+
+    cis2mnv_annotate(input_vcf_filepath=args.input_vcf, db_filepath=args.db_filepath, output_vcf_filepath=args.output_vcf, protein_fasta_filepath=args.protein_fasta_filepath, transcript_id_to_protein_id_mappings_filepath=args.transcript_id_to_protein_id_mappings_filepath, data_types=data_types, aggregation_types=aggregation_types, drop_version=args.drop_version)

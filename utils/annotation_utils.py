@@ -95,7 +95,7 @@ def parse_hgvsp(value):
     raise ValueError(f'Unsupported HGVSp: {value}')
 
 
-def cis2mnv_annotate(input_vcf_filepath, db_filepath, output_vcf_filepath, protein_fasta_filepath=None, transcripts_to_protein_filepath=None, data_types=None, aggregation_types=None, drop_version=None):
+def cis2mnv_annotate(input_vcf_filepath, db_filepath, output_vcf_filepath, protein_fasta_filepath=None, transcript_id_to_protein_id_mappings_filepath=None, data_types=None, aggregation_types=None, drop_version=None):
     with gzip.open(db_filepath, 'rt') as db_file:
         db_columns = db_file.readline().rstrip('\r\n').lstrip('#').split('\t')
 
@@ -128,7 +128,7 @@ def cis2mnv_annotate(input_vcf_filepath, db_filepath, output_vcf_filepath, prote
             }
 
         if protein_fasta_filepath:
-            with open(transcripts_to_protein_filepath, encoding='utf-8') as file:
+            with open(transcript_id_to_protein_id_mappings_filepath, encoding='utf-8') as file:
                 transcripts_to_protein = json.load(file)
             proteins = SeqIO.index(str(protein_fasta_filepath), 'fasta')
 

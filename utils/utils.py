@@ -107,9 +107,7 @@ def calculate_aa_pos(chrom: str, pos: int, cds_table_df: pd.DataFrame):
     )
 
     results = list(
-        matched[
-            ['transcript_id', 'variant_protein_pos']
-        ].itertuples(index=False, name=None)
+        matched[['transcript_id', 'variant_protein_pos']].itertuples(index=False, name=None)
     )
 
     return results
@@ -150,9 +148,7 @@ def create_mnv_candidate_regions(
 
             variant_records = (
                 variant
-                for chrom, start, end in intervals.itertuples(
-                    index=False, name=None
-                )
+                for chrom, start, end in intervals.itertuples(index=False, name=None)
                 for variant in vcf.fetch(chrom, start, end)
             )
 
@@ -174,9 +170,7 @@ def create_mnv_candidate_regions(
     regions = []
 
     for chrom, group in df.groupby("Chromosome", sort=False):
-        records = list(
-            group[["Start", "End"]].itertuples(index=False, name=None)
-        )
+        records = list(group[["Start", "End"]].itertuples(index=False, name=None))
         last_end = -1
 
         for i, (start, end) in enumerate(records):
@@ -197,14 +191,14 @@ def create_mnv_candidate_regions(
 
                 # Проверяем совпадение кодона, если передана таблица CDS.
                 if cds_table_df is not None:
-                    variant_codons = set(
-                        calculate_aa_pos(chrom, start + 1, cds_table_df)
-                    )
-                    next_variant_codons = set(
-                        calculate_aa_pos(chrom, next_start + 1, cds_table_df)
-                    )
+                    variant_codons = set(calculate_aa_pos(chrom, start + 1, cds_table_df))
+                    next_variant_codons = set(calculate_aa_pos(chrom, next_start + 1, cds_table_df))
 
-                    if not (variant_codons & next_variant_codons):
+                    if (
+                        variant_codons
+                        and next_variant_codons
+                        and not (variant_codons & next_variant_codons)
+                    ):
                         continue
 
                 end = max(end, next_end)
@@ -215,10 +209,7 @@ def create_mnv_candidate_regions(
                 regions.append((chrom, start, end))
                 last_end = end
 
-    regions_pr = pr.PyRanges(pd.DataFrame(
-        regions,
-        columns=["Chromosome", "Start", "End"],
-    ))
+    regions_pr = pr.PyRanges(pd.DataFrame(regions, columns=["Chromosome", "Start", "End"],))
 
     if merge_overlapped_regions:
         regions_pr = (regions_pr

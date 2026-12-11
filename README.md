@@ -14,6 +14,8 @@ mamba run -n cis2mnv-vep.venv vep
 mamba run -n cis2mnv-snpeff.venv snpeff  
 mamba run -n cis2mnv-snpeff.venv snpeff download -v hg38  
 
+mamba run -n cis2mnv.venv ./setup -s refseq  
+
 pyranges1  
 pandas  
 freebayes
