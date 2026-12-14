@@ -97,7 +97,7 @@ mamba run -n cis2mnv.venv \
         --data_types am_pathogenicity=Float64 \
         --aggregation_types hgvsp=first am_pathogenicity=max \
         --drop_version \
-        --output_vcf output.vcf'''
+        --output_vcf output.vcf
 ```
 
 
