@@ -32,7 +32,7 @@ mamba env create -f environment.snpeff.yaml
 
 ### Загрузка и подготовка всех необходимых референсов и баз данных
 ```bash
-mamba run -n cis2mnv.venv ./setup -s [source]
+mamba run -n cis2mnv.venv ./setup --source [source]
 ```
 
 **Доступные источники (--sources/-s):**  
@@ -42,16 +42,16 @@ mamba run -n cis2mnv.venv ./setup -s [source]
 ## Быстрый запуск
 ```bash
 mamba run -n cis2mnv.venv ./cis2mnv call
-        -i input.vcf \
-        --fasta reference.fasta \
-        --bam reads.bam \
-        --bed regions.bed \
-        --merge_overlapped_regions 0 \
-        --only_pass_variants 1 \
-        --cds_table cds_table.parquet \
-        --remove_intermediate_files 1 \
-        --compress 1 \
-        -o output.vcf
+    --input_vcf input.vcf \
+    --fasta reference.fasta \
+    --bam reads.bam \
+    --bed regions.bed \
+    --merge_overlapped_regions 0 \
+    --only_pass_variants 1 \
+    --cds_table cds_table.parquet \
+    --remove_intermediate_files 1 \
+    --compress 1 \
+    --output_vcf output.vcf
 ```
 
 
