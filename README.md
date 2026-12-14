@@ -16,11 +16,11 @@ mamba env create -f environment.yaml
 ```
 
 #### Виртуальная среда VEP
-Для Linux:  
+Linux:  
 ```bash
 mamba env create -f environment.vep.yaml
 ```
-Для MacOS:
+MacOS:
 ```bash
 CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
 ```
@@ -41,17 +41,18 @@ mamba run -n cis2mnv.venv ./setup --source [source]
 
 ## Быстрый запуск
 ```bash
-mamba run -n cis2mnv.venv ./cis2mnv call
-    --input_vcf input.vcf \
-    --fasta reference.fasta \
-    --bam reads.bam \
-    --bed regions.bed \
-    --merge_overlapped_regions 0 \
-    --only_pass_variants 1 \
-    --cds_table cds_table.parquet \
-    --remove_intermediate_files 1 \
-    --compress 1 \
-    --output_vcf output.vcf
+mamba run -n cis2mnv.venv \
+    ./cis2mnv call \
+        --input_vcf input.vcf \
+        --fasta reference.fasta \
+        --bam reads.bam \
+        --bed regions.bed \
+        --merge_overlapped_regions 0 \
+        --only_pass_variants 1 \
+        --cds_table cds_table.parquet \
+        --remove_intermediate_files 1 \
+        --compress 1 \
+        --output_vcf output.vcf
 ```
 
 
