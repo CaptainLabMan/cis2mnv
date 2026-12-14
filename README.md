@@ -9,13 +9,13 @@ git clone https://github.com/CaptainLabMan/cis2mnv.git
 cd cis2mnv
 ```
 
-### Создание виртуальных сред mamba
+### Создание виртуальных сред [mamba](https://github.com/conda-forge/miniforge)
 #### Виртуальная среда cis2mnv
 ```bash
 mamba env create -f environment.yaml
 ```
 
-#### Виртуальная среда VEP
+#### Виртуальная среда [VEP](https://github.com/ensembl/ensembl-vep)
 Linux:  
 ```bash
 mamba env create -f environment.vep.yaml
@@ -25,13 +25,12 @@ MacOS:
 CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
 ```
 
-#### Виртуальная среда SnpEff 
+#### Виртуальная среда [SnpEff](https://pcingola.github.io/SnpEff/snpeff/introduction/) 
 ```bash
 mamba env create -f environment.snpeff.yaml
 ```
 
-### Загрузка всех необходимых референсов и баз данных. Подготовка референсов
-Быстрая загрузка и подготовка всех необходимых референсных файлов и баз данных
+### Быстрая загрузка и подготовка всех необходимых референсов и баз данных.
 ```bash
 mamba run -n cis2mnv.venv ./setup --source [source]
 ```
@@ -41,6 +40,8 @@ mamba run -n cis2mnv.venv ./setup --source [source]
  - refseq
 
 Команда `setup` автоматически загружает и подготавливает все необходимые файлы для быстрого запуска **cis2mnv**.  
+Все файлы сохраняются в директорию data (создается при выполнении).  
+
 В результате выполнения команды будут загружены:  
  - **Рефересы** (в зависимости от выбранного источника: ensembl/refseq):
    - reference.fna.gz (нуклеотидная последовательность)
@@ -115,6 +116,8 @@ mamba run -n cis2mnv.venv \
         --drop_version \
         --output_vcf output.vcf
 ```
+
+## Подробное описание
 
 
 
