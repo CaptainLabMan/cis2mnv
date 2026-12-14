@@ -1,6 +1,6 @@
 # cis2mnv
 
-**cis2mnv** - инструмент для выявления и аннотации **MNV** (multi nucleotide variants) на основе вариантов VCF файла.  
+**cis2mnv** - инструмент для выявления и аннотации **MNV** (multi nucleotide variants) на основе VCF вариантов.  
 
 ## Быстрая установка
 ### Клонирование репозитория
@@ -30,7 +30,8 @@ CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
 mamba env create -f environment.snpeff.yaml
 ```
 
-### Загрузка и подготовка всех необходимых референсов и баз данных
+### Загрузка всех необходимых референсов и баз данных. Подготовка референсов
+Быстрая загрузка и подготовка всех необходимых референсных файлов и баз данных
 ```bash
 mamba run -n cis2mnv.venv ./setup --source [source]
 ```
@@ -40,18 +41,63 @@ mamba run -n cis2mnv.venv ./setup --source [source]
  - refseq
 
 ## Быстрый запуск
+### Выяление MNV на основе VCF вариантов
 ```bash
 mamba run -n cis2mnv.venv \
     ./cis2mnv call \
         --input_vcf input.vcf \
-        --fasta reference.fasta \
+        --fasta reference.fna \
         --bam reads.bam \
         --bed regions.bed \
-        --only_pass_variants 1 \
+        --only_pass_variants \
         --cds_table cds_table.parquet \
         --remove_intermediate_files \
         --compress \
         --output_vcf output.vcf
+```
+
+### Функциональная аннотация выявленных MNV при помощи VEP/SnpEff (пример)
+#### VEP
+```bash
+mamba run -n cis2mnv-vep.venv \
+    vep \
+        --input_file input.vcf \
+        --gtf reference.gtf.gz \
+        --fasta reference.fna \
+        --warning_file STDERR \
+        --no_stats \
+        --force_overwrite \
+        --format vcf \
+        --vcf \
+        --compress_output bgzip \
+        --symbol \
+        --protein \
+        --hgvs \
+        --output_file output.vcf
+```
+
+#### SnpEff
+```bash
+mamba run -n cis2mnv-snpeff.venv \
+    snpeff ann \
+        -canon \
+        -noStats \
+        -download hg38 input.vcf \
+        | bgzip -c > output.vcf'
+```
+
+### Аннотация
+```bash
+mamba run -n cis2mnv.venv \
+    ./cis2mnv annotate \
+        --input_vcf input.vcf \
+        --db_filepath {db_filepath} \
+        --protein_fasta_filepath data/refs/reference.faa.gz \
+        --transcript_id_to_protein_id_mappings_filepath data/refs/mappings/transcript_id_to_protein_id_mappings_no_version.json \
+        --data_types am_pathogenicity=Float64 \
+        --aggregation_types hgvsp=first am_pathogenicity=max \
+        --drop_version \
+        --output_vcf output.vcf'''
 ```
 
 
