@@ -86,13 +86,13 @@ mamba run -n cis2mnv-snpeff.venv \
         | bgzip -c > output.vcf'
 ```
 
-### Аннотация
+### Аннотация при помощи баз данных аминокислотных замен (ClinVar, AlphaMissense)
 ```bash
 mamba run -n cis2mnv.venv \
     ./cis2mnv annotate \
         --input_vcf input.vcf \
-        --db_filepath {db_filepath} \
-        --protein_fasta_filepath data/refs/reference.faa.gz \
+        --db_filepath data/dbs/aa_annotations_db.tsv.gz \
+        --protein_fasta_filepath reference.faa.gz \
         --transcript_id_to_protein_id_mappings_filepath data/refs/mappings/transcript_id_to_protein_id_mappings_no_version.json \
         --data_types am_pathogenicity=Float64 \
         --aggregation_types hgvsp=first am_pathogenicity=max \
