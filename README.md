@@ -15,18 +15,17 @@ cd cis2mnv
 mamba env create -f environment.yaml
 ```
 
-#### Виртуальная средаVEP
-For Linux:  
+#### Виртуальная среда VEP
+Для Linux:  
 ```bash
 mamba env create -f environment.vep.yaml
 ```
-For MacOS:
+Для MacOS:
 ```bash
 CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
 ```
 
-#### Виртуальная среда VEP
-For Linux:  
+#### Виртуальная среда SnpEff 
 ```bash
 mamba env create -f environment.snpeff.yaml
 ```
@@ -36,7 +35,7 @@ mamba env create -f environment.snpeff.yaml
 mamba run -n cis2mnv.venv ./setup -s [source]
 ```
 
-Available sources (--sources/-s):  
+**Доступные источники (--sources/-s):**  
  - ensembl
  - refseq
 
