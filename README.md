@@ -9,12 +9,13 @@ git clone https://github.com/CaptainLabMan/cis2mnv.git
 cd cis2mnv
 ```
 
-### Создание виртуальной среды cis2mnv
+### Создание виртуальных сред mamba
+#### Виртуальная среда cis2mnv
 ```bash
 mamba env create -f environment.yaml
 ```
 
-#### Создание виртуальной среды VEP
+#### Виртуальная средаVEP
 For Linux:  
 ```bash
 mamba env create -f environment.vep.yaml
@@ -24,7 +25,7 @@ For MacOS:
 CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
 ```
 
-#### Создание виртуальной среды VEP
+#### Виртуальная среда VEP
 For Linux:  
 ```bash
 mamba env create -f environment.snpeff.yaml
