@@ -35,7 +35,7 @@ mamba env create -f environment.snpeff.yaml
 mamba run -n cis2mnv.venv ./setup --source [source]
 ```
 
-**Доступные источники (--sources/-s):**  
+**Доступные источники (--source/-s):**  
  - ensembl
  - refseq
 
@@ -47,11 +47,10 @@ mamba run -n cis2mnv.venv \
         --fasta reference.fasta \
         --bam reads.bam \
         --bed regions.bed \
-        --merge_overlapped_regions 0 \
         --only_pass_variants 1 \
         --cds_table cds_table.parquet \
-        --remove_intermediate_files 1 \
-        --compress 1 \
+        --remove_intermediate_files \
+        --compress \
         --output_vcf output.vcf
 ```
 

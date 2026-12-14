@@ -39,11 +39,12 @@ call_parser.add_argument('--bam', '-b', dest='bam', required=True, help='Path to
 call_parser.add_argument('--genozip_ref', '-gr', dest='genozip_ref', help='Path to input genozip reference')
 call_parser.add_argument('--bed', help='Path to BED')
 call_parser.add_argument('--mnv_size', '-s', dest='mnv_size', type=int, default=3, help='Max region size of MNV in inner BED')
-call_parser.add_argument('--merge_overlapped_regions', '-m', dest='merge_overlapped_regions', choices=[0, 1], type=int, default=0, help='Merge overlapped regions in mnv_candidates.bed')
-call_parser.add_argument('--only_pass_variants', '-p', dest='only_pass_variants', choices=[0, 1], type=int, default=1, help='Use only PASS VCF variants for building mnv_candidates.bed')
+call_parser.add_argument('--haplotype_length', '-l', dest='haplotype_length', default=1, type=int, help='Distance between variants for haplotype call (--haplotype-length parametr of FreeBayes)')
+call_parser.add_argument('--merge_overlapped_regions', '-m', action='store_false', dest='merge_overlapped_regions', help='Merge overlapped regions in mnv_candidates.bed')
+call_parser.add_argument('--only_pass_variants', '-p', action='store_true', dest='only_pass_variants', help='Use only PASS VCF variants for building mnv_candidates.bed')
 call_parser.add_argument('--cds_table', dest='cds_table', type=str, help='Path to CDS table')
-call_parser.add_argument('--compress', '-c', dest='compression', default=1, choices=[0, 1], type=int, help='Compress output VCF with BGZIP: 0 or 1 (default: 1)')
-call_parser.add_argument('--remove_intermediate_files', '-rm', dest='rm_intermediate_files', default=1, choices=[0, 1], type=int, help='Remove intermediate files: 0 or 1 (default: 1)')
+call_parser.add_argument('--compress', '-c', action='store_true', dest='compression', help='Compress output VCF with BGZIP: 0 or 1 (default: 1)')
+call_parser.add_argument('--remove_intermediate_files', '-rm', action='store_true', dest='rm_intermediate_files', help='Remove intermediate files: 0 or 1 (default: 1)')
 
 # annotate command
 annotate_parser = commands.add_parser('annotate', help='Annotate VCF')
@@ -368,14 +369,14 @@ if args.command == 'call':
     # --------------------------------------------------------------------------------------------------------------
     # Запускаем коллинг
     # --------------------------------------------------------------------------------------------------------------
-    compression = '| bgzip -c' if args.compression == 1 else ''
-    rm_dup = '--rm-dup exact' if args.merge_overlapped_regions == 0 else ''
+    compression = '| bgzip -c' if args.compression else ''
+    rm_dup = '--rm-dup exact' if args.merge_overlapped_regions else ''
 
     # --haplotype-length несовсем подходящее название. Его другое имя — --max-complex-gap 3, то есть «максимальный промежуток совпадений с референсом между изменениями».
     command = f'''freebayes \
             -f "{args.fasta}" \
             -t "{mnv_candidates_bed_filepath}" \
-            --haplotype-length 1 \
+            --haplotype-length {args.haplotype_length} \
             "{bam_filepath}" \
             | bcftools norm -f "{args.fasta}" -m -any {rm_dup} \
             | vcffilter -f "TYPE = complex | TYPE = mnp" \

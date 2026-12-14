@@ -117,8 +117,8 @@ def create_mnv_candidate_regions(
     vcf_filepath,
     bed_filepath=None,
     max_region_length=3,
-    merge_overlapped_regions=0,
-    only_pass_variants=1,
+    merge_overlapped_regions=False,
+    only_pass_variants=True,
     cds_table_filepath=None
 ):
     cds_table_df = (pd.read_parquet(cds_table_filepath) if cds_table_filepath is not None else None)
@@ -153,7 +153,7 @@ def create_mnv_candidate_regions(
             )
 
         for variant in variant_records:
-            if only_pass_variants and "PASS" not in variant.filter:
+            if only_pass_variants and 'PASS' not in variant.filter:
                 continue
 
             if variant.stop - variant.start > max_region_length:
