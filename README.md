@@ -1,35 +1,41 @@
 # cis2mnv
 
-mamba env create -f environment.yaml  
+**cis2mnv** - инструмент для выявления и аннотации MNV (multi nucleotide variants) на основе вариантов VCF файла.  
 
-for Linux:  
-    mamba env create -f environment.vep.yaml  
-for MacOS:  
-    CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml  
+## Быстрый запуск  
+### Создание виртуальной среды cis2mnv
+```bash
+mamba env create -f environment.yaml
+```
 
-mamba env create -f environment.snpeff.yaml   
+#### Создание виртуальной среды VEP
+For Linux:  
+```bash
+mamba env create -f environment.vep.yaml
+```
+For MacOS:
+```bash
+CONDA_SUBDIR=osx-64 mamba env create -f environment.vep.yaml
+```
 
-mamba run -n cis2mnv-vep.venv vep  
+#### Создание виртуальной среды VEP
+For Linux:  
+```bash
+mamba env create -f environment.snpeff.yaml
+```
 
-mamba run -n cis2mnv-snpeff.venv snpeff  
-mamba run -n cis2mnv-snpeff.venv snpeff download -v hg38  
+### Загрузка и подготовка всех необходимых референсов и баз данных
+```bash
+mamba run -n cis2mnv.venv ./setup -s [source]
+```
 
-mamba run -n cis2mnv.venv ./setup -s refseq  
+Available sources (--sources/-s):  
+ - ensembl
+ - refseq
 
-pyranges1  
-pandas  
-freebayes
-samtools
-tabix
-bcftools
-ensembl-vep
-genozip
-pyarrow
-biopython
 
-https://gdc.cancer.gov/about-data/gdc-data-processing/gdc-reference-files
 
-https://console.cloud.google.com/storage/browser/dm_alphamissense;tab=objects?pli=1&prefix=&forceOnObjectsSortingFiltering=false
-https://huggingface.co/spaces/ntranoslab/esm_variants/tree/main
 
-https://pcingola.github.io/SnpEff/snpeff/human_genomes/  
+
+
+
