@@ -1,8 +1,14 @@
 # cis2mnv
 
-**cis2mnv** - инструмент для выявления и аннотации MNV (multi nucleotide variants) на основе вариантов VCF файла.  
+**cis2mnv** - инструмент для выявления и аннотации **MNV** (multi nucleotide variants) на основе вариантов VCF файла.  
 
-## Быстрый запуск  
+## Быстрая установка
+### Клонирование репозитория
+```bash
+git clone https://github.com/CaptainLabMan/cis2mnv.git
+cd cis2mnv
+```
+
 ### Создание виртуальной среды cis2mnv
 ```bash
 mamba env create -f environment.yaml
@@ -32,6 +38,8 @@ mamba run -n cis2mnv.venv ./setup -s [source]
 Available sources (--sources/-s):  
  - ensembl
  - refseq
+
+## Быстрый запуск
 
 
 
