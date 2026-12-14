@@ -52,8 +52,8 @@ mamba run -n cis2mnv.venv ./setup --source [source]
    - Идентификаторов транскриптов между ensembl и refseq
    - Идентификаторов транскриптов между ensembl и uniprot
  - **Базы данных:**
-   - ClinVar
-   - AlphaMissense:
+   - ClinVar [variant_summary](https://ftp.ncbi.nlm.nih.gov/pub/clinvar/tab_delimited/)
+   - [AlphaMissense](https://console.cloud.google.com/storage/browser/dm_alphamissense;tab=objects?prefix=&forceOnObjectsSortingFiltering=false):
      - AlphaMissense_aa_substitutions (основные изоформа с uniprot идентификаторами)
      - AlphaMissense_isoforms_aa_substitutions (дополнительные изоформы с ensembl идентификаторами)
 
