@@ -40,8 +40,19 @@ mamba run -n cis2mnv.venv ./setup -s [source]
  - refseq
 
 ## Быстрый запуск
-
-
+```bash
+mamba run -n cis2mnv.venv ./cis2mnv call
+        -i input.vcf \
+        --fasta reference.fasta \
+        --bam reads.bam \
+        --bed regions.bed \
+        --merge_overlapped_regions 0 \
+        --only_pass_variants 1 \
+        --cds_table cds_table.parquet \
+        --remove_intermediate_files 1 \
+        --compress 1 \
+        -o output.vcf
+```
 
 
 
