@@ -40,6 +40,22 @@ mamba run -n cis2mnv.venv ./setup --source [source]
  - ensembl
  - refseq
 
+Команда setup автоматически загружает и подготовливает все необходимые файлы для быстрого запуска cis2mnv.  
+В результате выполнения команды будут загружены:  
+ - Рефересы (в зависимости от выбранного источника: ensembl/refseq):
+   - reference.fna.gz (нуклеотидная последовательность)
+   - eference.faa.gz (аминокислотная последовательность)
+   - reference.gtf.gz (структура генов и транскриптов)
+ - Мэппинги:
+   - Названия хромосом между различными источниками (ucsc <-> refseq <-> genbank <-> ensembl)
+   - Идентификаторов транскриптов между ensembl и refseq
+   - Идентификаторов транскриптов между ensembl и uniprot
+ - Базы данных:
+   - ClinVar
+   - AlphaMissense:
+     - AlphaMissense_aa_substitutions (основные изоформа с uniprot идентификаторами)
+     - AlphaMissense_isoforms_aa_substitutions (дополнительные изоформы с ensembl идентификаторами)
+
 ## Быстрый запуск
 ### Выяление MNV на основе VCF вариантов
 ```bash
