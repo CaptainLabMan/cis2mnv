@@ -15,6 +15,25 @@ cd cis2mnv
 mamba env create -f environment.yaml
 ```
 
+##### Установка форка PyRanges1
+В данный момент для корректной работы требуется установка [форка PyRanges1](https://github.com/CaptainLabMan/pyranges1.git):
+```bash
+git clone -b fix/gtf-tag-export https://github.com/CaptainLabMan/pyranges1.git
+mamba run -n cis2mnv.venv python -m pip install -e ./pyranges1
+```
+
+Проверка корректности установки:
+```bash
+mamba run -n cis2mnv.venv python -m pip show pyranges1
+```
+В поле `Editable project location` должен быть указан путь к локальному форку.
+
+Установка официальной версии вместо форка:
+```bash
+mamba run -n cis2mnv.venv python -m pip uninstall -y pyranges1
+mamba run -n cis2mnv.venv python -m pip install pyranges1
+```
+
 #### Виртуальная среда [VEP](https://github.com/ensembl/ensembl-vep)
 Linux:  
 ```bash
@@ -63,14 +82,14 @@ mamba run -n cis2mnv.venv ./setup --source [source]
 mamba run -n cis2mnv.venv \
     ./cis2mnv call \
         --input_vcf input.vcf \
-        --fasta reference.fna \
+        --fasta reference.fna.gz \
         --bam reads.bam \
         --bed regions.bed \
         --only_pass_variants \
         --cds_table cds_table.parquet \
         --remove_intermediate_files \
         --compress \
-        --output_vcf output.vcf
+        --output_vcf output.vcf.gz
 ```
 
 ### Функциональная аннотация выявленных MNV при помощи VEP/SnpEff (пример)
@@ -80,7 +99,7 @@ mamba run -n cis2mnv-vep.venv \
     vep \
         --input_file input.vcf \
         --gtf reference.gtf.gz \
-        --fasta reference.fna \
+        --fasta reference.fna.gz \
         --warning_file STDERR \
         --no_stats \
         --force_overwrite \
@@ -90,7 +109,7 @@ mamba run -n cis2mnv-vep.venv \
         --symbol \
         --protein \
         --hgvs \
-        --output_file output.vcf
+        --output_file output.vcf.gz
 ```
 
 #### SnpEff
@@ -100,7 +119,7 @@ mamba run -n cis2mnv-snpeff.venv \
         -canon \
         -noStats \
         -download hg38 input.vcf \
-        | bgzip -c > output.vcf'
+        | bgzip -c > output.vcf.gz'
 ```
 
 ### Аннотация при помощи баз данных аминокислотных замен (ClinVar, AlphaMissense)
