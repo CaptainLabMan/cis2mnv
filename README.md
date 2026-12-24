@@ -26,7 +26,7 @@ mamba run -n cis2mnv.venv python -m pip install -e ./pyranges1
 ```bash
 mamba run -n cis2mnv.venv python -m pip show pyranges1
 ```
-В поле `Editable project location` должен быть указан путь к локальному форку.
+В случае успеха в поле `Editable project location` должен выводиться путь к локальному форку.
 
 Установка официальной версии вместо форка:
 ```bash
@@ -137,8 +137,10 @@ mamba run -n cis2mnv.venv \
 ```
 
 ## Подробное описание
-
-
-
-
-
+В cis2mnv доступны следующие команды:
+ - download_bundle
+ - prepare_refs
+ - prepare_dbs
+ - merge_dbs
+ - call
+ - annotate
