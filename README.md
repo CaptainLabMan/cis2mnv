@@ -16,22 +16,10 @@ mamba env create -f environment.yaml
 ```
 
 ##### Установка форка PyRanges1
-В данный момент для корректной работы требуется установка [форка PyRanges1](https://github.com/CaptainLabMan/pyranges1.git):
+В данный момент для корректной работы требуется установка последней версии, которая пока не опубликована на PyPl [PyRanges1](https://github.com/pyranges/pyranges1.git):
 ```bash
-git clone -b fix/gtf-tag-export https://github.com/CaptainLabMan/pyranges1.git
-mamba run -n cis2mnv.venv python -m pip install -e ./pyranges1
-```
-
-Проверка корректности установки:
-```bash
-mamba run -n cis2mnv.venv python -m pip show pyranges1
-```
-В случае успеха в поле `Editable project location` должен выводиться путь к локальному форку.
-
-Установка официальной версии вместо форка:
-```bash
-mamba run -n cis2mnv.venv python -m pip uninstall -y pyranges1
-mamba run -n cis2mnv.venv python -m pip install pyranges1
+mamba run -n cis2mnv.venv python -m pip install --upgrade \
+    git+https://github.com/pyranges/pyranges1.git@master
 ```
 
 #### Виртуальная среда [VEP](https://github.com/ensembl/ensembl-vep)
@@ -59,7 +47,7 @@ mamba run -n cis2mnv.venv ./setup --source [source]
  - refseq
 
 Команда `setup` автоматически загружает и подготавливает все необходимые файлы для быстрого запуска **cis2mnv**.  
-Все файлы сохраняются в директорию data (создается при выполнении).  
+Все файлы сохраняются в директорию `data/` (создается при выполнении).  
 
 В результате выполнения команды будут загружены:  
  - **Рефересы** (в зависимости от выбранного источника: ensembl/refseq):
@@ -136,7 +124,7 @@ mamba run -n cis2mnv.venv \
         --output_vcf output.vcf
 ```
 
-## Подробное описание
+## Подробное описание / ручная установка
 В cis2mnv доступны следующие команды:
  - download_bundle
  - prepare_refs

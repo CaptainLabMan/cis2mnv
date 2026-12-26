@@ -7,7 +7,7 @@ commands = parser.add_subparsers(dest='command', required=True)
 
 # install_bundle command
 download_bundle_parser = commands.add_parser('download_bundle', help='Download required files (references, batabases)')
-download_bundle_parser.add_argument('--source', '-s', dest='source', choices=['ensembl', 'refseq'], required=True, help='References sources: ensembl / refseq')
+download_bundle_parser.add_argument('--source', '-s', dest='source', required=True, help='References sources: ensembl / refseq')
 download_bundle_parser.add_argument('--ensembl_version', '-v', dest='ensembl_version', default='116', help='Set Ensembl version if ensembl references sourse selected')
 
 # prepare_refs command
@@ -92,12 +92,12 @@ if args.command == 'download_bundle':
     refs_urls = {
         'ensembl': {
             'reference.fna.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.toplevel.fa.gz',
-            'reference.nbgz.gtf.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/gtf/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.chr.gtf.gz',
+            'reference.gtf.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/gtf/homo_sapiens/Homo_sapiens.GRCh38.{args.ensembl_version}.chr.gtf.gz',
             'reference.faa.gz': f'https://ftp.ensembl.org/pub/release-{args.ensembl_version}/fasta/homo_sapiens/pep/Homo_sapiens.GRCh38.pep.all.fa.gz'
         },
         'refseq': {
             'reference.fna.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.fna.gz',
-            'reference.nbgz.gtf.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.gtf.gz',
+            'reference.gtf.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_genomic.gtf.gz',
             'reference.faa.gz': 'https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/001/405/GCF_000001405.40_GRCh38.p14/GCF_000001405.40_GRCh38.p14_protein.faa.gz',
         }
     }
@@ -165,12 +165,24 @@ if args.command == 'prepare_refs':
         unmapped = set(chromosomes) - set(chr_mappings)
 
         if unmapped:
-            raise ValueError(
-                f'Нет соответствий для хромосом: {", ".join(sorted(unmapped))}'
-            )
+            raise ValueError(f'Нет соответствий для хромосом: {", ".join(sorted(unmapped))}')
 
         # Выполняем мэппинг
         gtf_pr['Chromosome'] = gtf_pr['Chromosome'].astype(str).replace(chr_mappings)
+
+        # Сохраняем временный GTF с мэппингом хромосом в .gz формате
+        gtf_mapped_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + 'tmp.gtf.gz'
+        gtf_pr.to_gtf(gtf_mapped_filepath)
+
+        # Переводим мэппированный временный GTF из .gz формата в .bgz формат
+        gtf_mapped_bgzipped_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf').removesuffix('.tmp') + '.gtf.bgz'
+        gz_to_bgz(gtf_mapped_filepath, gtf_mapped_bgzipped_filepath)
+        index_gtf(gtf_mapped_bgzipped_filepath)
+    else:
+        # Переводим оригинальный GTF из .gz формата в .bgz формат
+        gtf_bgzipped_filepath = args.input_gtf.removesuffix('.gz') + '.bgz'
+        gz_to_bgz(args.input_gtf, gtf_bgzipped_filepath)
+        index_gtf(gtf_bgzipped_filepath)
 
     # ==============================================================================================================
     # Создание файлов json мэппингов из transcript_id в protein_id из GTF
@@ -194,25 +206,20 @@ if args.command == 'prepare_refs':
         gtf_main_transcripts_ids = set(main_transcripts_pr['transcript_id'])
         gtf_main_gene_ids = set(main_transcripts_pr['gene_id'])
 
-        # ==============================================================================================================
+        # --------------------------------------------------------------------------------------------------------------
         # Создаем  отсортированный GTF файл включающий в себя все Feature, но только по main транскриптам.
-        # ==============================================================================================================
+        # --------------------------------------------------------------------------------------------------------------
         gtf_pr_main_transcripts = gtf_pr.query('(Feature == "gene" and gene_id in @gtf_main_gene_ids) or transcript_id in @gtf_main_transcripts_ids')
         gtf_pr_main_transcripts = gtf_pr_main_transcripts.sort_values(['Chromosome', 'Start', 'End'], kind='stable')
 
         # Сохраняем во временный файл в .gz формате
-        gtf_main_transcripts_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.nbgz.gtf.gz'
+        gtf_main_transcripts_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.tmp.gtf.gz'
         gtf_pr_main_transcripts.to_gtf(gtf_main_transcripts_filepath, compression='gzip')
 
-        gtf_main_transcripts_bgzipped_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.gtf.gz'
-
-        gtf_pr_sorted = gtf_pr_main_transcripts
-    else:
-        gtf_pr_sorted = gtf_pr.sort_values(['Chromosome', 'Start', 'End'], kind='stable')
-
-    
-    gz_to_bgz(gtf_main_transcripts_filepath, gtf_main_transcripts_bgzipped_filepath)
-    index_gtf(gtf_main_transcripts_bgzipped_filepath)
+        # Создаем файл в .bgz формате и индексируем
+        gtf_main_transcripts_bgzipped_filepath = args.input_gtf.removesuffix('.gz').removesuffix('.gtf') + '.main_transcripts.gtf.bgz'
+        gz_to_bgz(gtf_main_transcripts_filepath, gtf_main_transcripts_bgzipped_filepath)
+        index_gtf(gtf_main_transcripts_bgzipped_filepath)
 
     # ==============================================================================================================
     # Создаем BED файлы содержащие регионы transcript и CDS + stop_codon.
@@ -261,6 +268,7 @@ if args.command == 'prepare_refs':
     # Удаляем промежуточные файлы при необходимости.
     # ==============================================================================================================
     if args.rm_intermediate_files:
+        Path(gtf_mapped_filepath).unlink(missing_ok=True)
         Path(gtf_main_transcripts_filepath).unlink(missing_ok=True)
 
 

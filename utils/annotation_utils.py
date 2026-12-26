@@ -156,7 +156,7 @@ def cis2mnv_annotate(input_vcf_filepath, db_filepath, output_vcf_filepath, prote
                             hgvsp_parsed = parse_hgvsp(hgvsp)
                             protein_position = hgvsp_parsed['start']
                             
-                            # В случаях когда у нас inframe MNV с количеством меняемых аминокислот больше чем 2 (HGVSp ref не прописывает больше двух) мы обращаемся в protein fasta для восстановления референсной аминокислотной последовательности (если передана).
+                            # В случаях когда у нас inframe MNV с количеством меняемых аминокислот больше чем 2 (HGVSp ref не прописывает больше двух, только перую и последнюю) мы обращаемся в protein fasta для восстановления референсной аминокислотной последовательности (если передана).
                             if hgvsp_parsed['ref_length'] > 2 and protein_fasta_filepath:
                                 protein_id = transcripts_to_protein[transcript]
                                 protein_sequence = proteins[protein_id].seq
