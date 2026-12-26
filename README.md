@@ -15,8 +15,8 @@ cd cis2mnv
 mamba env create -f environment.yaml
 ```
 
-##### Установка форка PyRanges1
-В данный момент для корректной работы требуется установка последней версии, которая пока не опубликована на PyPl [PyRanges1](https://github.com/pyranges/pyranges1.git):
+##### Установка PyRanges1
+В данный момент для корректной работы требуется установка последней версии [PyRanges1](https://github.com/pyranges/pyranges1.git), которая пока не опубликована на PyPl:
 ```bash
 mamba run -n cis2mnv.venv python -m pip install --upgrade \
     git+https://github.com/pyranges/pyranges1.git@master
@@ -42,12 +42,12 @@ mamba env create -f environment.snpeff.yaml
 mamba run -n cis2mnv.venv ./setup --source [source]
 ```
 
+Команда `setup` автоматически загружает и подготавливает все необходимые файлы для быстрого запуска **cis2mnv**.  
+Все файлы сохраняются в директорию `data/` (создается при выполнении).  
+
 **Доступные источники `--source/-s`:**  
  - ensembl
  - refseq
-
-Команда `setup` автоматически загружает и подготавливает все необходимые файлы для быстрого запуска **cis2mnv**.  
-Все файлы сохраняются в директорию `data/` (создается при выполнении).  
 
 В результате выполнения команды будут загружены:  
  - **Рефересы** (в зависимости от выбранного источника: ensembl/refseq):
